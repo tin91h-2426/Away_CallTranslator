@@ -1,0 +1,28 @@
+# Call Translator – ghi chú cho Claude
+
+App Electron chạy cạnh cuộc gọi MS Teams (người dùng Việt, khách nói tiếng Anh). Trả lời người dùng bằng tiếng Việt.
+
+## Cấu trúc
+- `src/main.js` – tiến trình chính: thu âm thanh hệ thống (loopback, chỉ Windows), IPC, tự cập nhật (electron-updater), hồ sơ dự án.
+- `src/local-stt.js` + `engine-host.js` + `stt-worker.js` + `stt-engine.js` – nhận giọng nói trên máy (transformers.js): Moonshine-base (Anh), Whisper-small (Việt, nút "🎤 Tôi nói").
+- `src/ai.js` – gọi Claude (dịch Anh→Việt, gợi ý trả lời, dịch câu của người dùng sang Anh). Mặc định model `claude-opus-5-5`.
+- `src/knowledge.js` – đọc thư mục dự án (pdf, docx, xlsx, msg, eml, txt…) làm ngữ cảnh.
+- `src/renderer.js`, `index.html`, `styles.css` – giao diện. Câu mới nhất hiện trên cùng.
+- `src/settings.js` – lưu cài đặt, key mã hoá bằng safeStorage.
+
+## Chạy từ mã nguồn
+`npm install && npm run models && npm start` (mô hình tải từ huggingface.co vào `models/`, đóng gói qua `extraResources`).
+`sharp` được thay bằng stub (`scripts/stub-sharp.js`, chạy ở postinstall).
+
+## Phát hành bản mới
+1. Tăng `version` trong `package.json`.
+2. Commit, push `main`.
+3. Chạy workflow: `gh api -X POST repos/tin91h-2426/Away_CallTranslator/actions/workflows/release.yml/dispatches -f ref=main`
+   (phiên cloud không push được tag, nên dùng workflow_dispatch; workflow tự tạo release `v<version>`).
+4. Theo dõi tới khi xong, kiểm tra release có `CallTranslator-Setup-<version>.exe`, `.blockmap`, `latest.yml`.
+Các máy đã cài tự cập nhật khi mở app.
+
+## Lưu ý
+- Bộ cài NSIS per-user, không cần admin. Build chỉ chạy được trên Windows (CI), Linux chỉ thử được `--win zip`.
+- Repo công khai: không đưa tên khách hàng, dự án thật, đường dẫn máy người dùng vào mã, ảnh chụp hay commit.
+- Tên repo công việc luôn bắt đầu bằng `Away_`.

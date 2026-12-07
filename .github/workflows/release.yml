@@ -21,6 +21,11 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Tắt quét virus thời gian thực (tránh khoá file mô hình lớn)
+        shell: pwsh
+        run: Set-MpPreference -DisableRealtimeMonitoring $true
+        continue-on-error: true
+
       - name: Cài thư viện
         run: npm ci
 

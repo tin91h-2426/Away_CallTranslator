@@ -61,7 +61,8 @@ let assistant = null;
 let utteranceId = 0;
 let mineId = 0;
 const HOTKEY = 'CommandOrControl+Shift+Space'; // bật/tắt "Tôi nói" khi đang ở cửa sổ khác (Teams)
-const MODEL_DIR = path.join(__dirname, '..', 'models');
+// Mô hình nhận giọng nói: khi đã cài nằm ở resources/models, khi chạy từ mã nguồn nằm ở ./models
+const MODEL_DIR = app.isPackaged ? path.join(process.resourcesPath, 'models') : path.join(__dirname, '..', 'models');
 
 function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);

@@ -16,13 +16,12 @@
     "productName": "Call Translator",
     "files": [
       "src/**/*",
-      "models/**/*",
       "package.json",
       "!node_modules/onnxruntime-web/**",
       "!node_modules/@img/**",
       "!node_modules/onnxruntime-node/bin/napi-v6/linux/**",
-      "!node_modules/electron-builder/**",
-      "!node_modules/app-builder-lib/**"
+      "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
     ],
     "directories": {
       "output": "dist"
@@ -35,10 +34,6 @@
             "x64"
           ]
         }
-      ],
-      "files": [
-        "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
-        "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
       ]
     },
     "mac": {
@@ -53,10 +48,7 @@
       "identity": null,
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Nghe âm thanh cuộc gọi để dịch"
-      },
-      "files": [
-        "!node_modules/onnxruntime-node/bin/napi-v6/win32/**"
-      ]
+      }
     },
     "asar": false,
     "nsis": {
@@ -72,6 +64,12 @@
       {
         "provider": "github",
         "releaseType": "release"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "models",
+        "to": "models"
       }
     ]
   },

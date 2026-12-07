@@ -38,6 +38,14 @@ jobs:
       - name: Tải mô hình (nếu chưa có trong bộ nhớ đệm)
         run: npm run models
 
+      - name: Tạo trang release (tránh hai file cùng tạo một lúc)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --target "$GITHUB_SHA" --title "v$V" --notes "Call Translator v$V"
+
       - name: Build bộ cài và đăng lên GitHub Releases
         run: npx electron-builder --win --publish always
         env:

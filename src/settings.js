@@ -1,0 +1,86 @@
+// Lưu cài đặt vào thư mục dữ liệu của app. API key được mã hoá bằng
+// safeStorage (Windows DPAPI / macOS Keychain) nếu máy hỗ trợ.
+const { app, safeStorage } = require('electron');
+const fs = require('fs');
+const path = require('path');
+
+const DEFAULTS = {
+  deepgramKey: '',
+  anthropicKey: '',
+  model: 'claude-opus-5-5',
+  sttLanguage: 'en',
+  sttEngine: 'local', // 'local' = chạy trên máy (miễn phí) | 'deepgram' = dịch vụ online
+  context: '',
+  profiles: [], // [{ id, name, notes, folders: [] }] hồ sơ dự án / khách hàng
+  activeProfile: '',
+};
+
+const SECRET_FIELDS = ['deepgramKey', 'anthropicKey'];
+
+function file() {
+  return path.join(app.getPath('userData'), 'settings.json');
+}
+
+function encrypt(value) {
+  if (!value) return '';
+  if (safeStorage.isEncryptionAvailable()) {
+    return 'enc:' + safeStorage.encryptString(value).toString('base64');
+  }
+  return 'raw:' + value;
+}
+
+function decrypt(value) {
+  if (!value) return '';
+  if (value.startsWith('enc:')) {
+    try {
+      return safeStorage.decryptString(Buffer.from(value.slice(4), 'base64'));
+    } catch {
+      return '';
+    }
+  }
+  if (value.startsWith('raw:')) return value.slice(4);
+  return '';
+}
+
+function readStored() {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(file(), 'utf8')) };
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+function getFull() {
+  const s = readStored();
+  for (const f of SECRET_FIELDS) s[f] = decrypt(s[f]);
+  return s;
+}
+
+// Gửi cho giao diện: không trả key thật, chỉ báo đã có hay chưa
+function getPublic() {
+  const s = getFull();
+  const out = { ...s };
+  for (const f of SECRET_FIELDS) {
+    out[f] = '';
+    out[f + 'Set'] = !!s[f];
+  }
+  return out;
+}
+
+function save(data) {
+  const stored = readStored();
+  for (const key of Object.keys(DEFAULTS)) {
+    if (!(key in data)) continue;
+    if (SECRET_FIELDS.includes(key)) {
+      // Ô để trống = giữ key cũ
+      if (data[key]) stored[key] = encrypt(String(data[key]).trim());
+    } else {
+      stored[key] = data[key];
+    }
+  }
+  fs.mkdirSync(path.dirname(file()), { recursive: true });
+  fs.writeFileSync(file(), JSON.stringify(stored, null, 2));
+  return getPublic();
+}
+
+module.exports = { getFull, getPublic, save };

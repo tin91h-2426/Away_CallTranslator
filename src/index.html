@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <title>Call Translator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <div class="status"><span id="dot" class="dot"></span><span id="statusText">Đang dừng</span></div>
+    <div class="actions">
+      <button id="btnStart" class="primary">▶ Bắt đầu nghe</button>
+      <button id="btnPin" class="icon active" title="Luôn nổi trên cùng">📌</button>
+      <button id="btnUpdate" class="icon active" title="Kiểm tra cập nhật">🔄</button>
+      <button id="btnSettings" class="icon" title="Cài đặt">⚙️</button>
+    </div>
+  </header>
+
+  <div class="source">
+    <label for="sourceSel">Nguồn âm thanh</label>
+    <select id="sourceSel"></select>
+    <div class="meter"><div id="meterBar"></div></div>
+  </div>
+
+  <div class="source">
+    <label for="profileSel">Dự án</label>
+    <select id="profileSel"></select>
+    <button id="btnProfile" class="small" title="Tạo / sửa hồ sơ dự án, khách hàng">✏️</button>
+  </div>
+  <div id="kStatus" class="kstatus"></div>
+
+  <div id="updateBar" class="update hidden">
+    <span id="updateText"></span>
+    <button id="updateBtn" class="primary hidden">Khởi động lại để cập nhật</button>
+    <button id="updateClose" class="link">✕</button>
+  </div>
+
+  <div id="errorBox" class="error hidden"></div>
+
+  <section class="panel" id="convPanel">
+    <div class="panel-title">
+      <span>🇻🇳 Khách nói → Bản dịch</span>
+      <button id="btnClear" class="link">Xoá</button>
+    </div>
+    <div id="interim" class="interim"></div>
+    <div id="conv" class="conv">
+      <div class="empty" id="convEmpty">
+        Bấm <b>Bắt đầu nghe</b> rồi gọi Teams như bình thường.<br />
+        Khi khách nói tiếng Anh, bản dịch sẽ hiện ở đây.
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="sugPanel">
+    <div class="panel-title">
+      <span>💡 Gợi ý trả lời</span>
+      <span class="hint">bấm để copy</span>
+    </div>
+    <div class="suggestions">
+      <div id="mine" class="hidden"></div>
+      <div id="suggestions" class="sug-list">
+        <div class="empty">Gợi ý sẽ xuất hiện sau mỗi câu khách nói.</div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <input id="manualInput" type="text" placeholder="Gõ câu để dịch…" />
+    <button id="btnManual" title="Coi như KHÁCH nói câu tiếng Anh này: dịch sang tiếng Việt + gợi ý trả lời">Khách nói</button>
+    <button id="btnMine" class="mic" title="Bấm rồi nói tiếng Việt, bấm lại khi xong → ra câu tiếng Anh để đọc cho khách. Hoặc gõ tiếng Việt vào ô bên trái rồi bấm.">🎤 Tôi nói</button>
+  </footer>
+
+  <!-- Cài đặt -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-box">
+      <h2>⚙️ Cài đặt</h2>
+      <label>Anthropic API key <small id="anSet"></small></label>
+      <input id="setAnthropic" type="password" placeholder="Dán key Anthropic (để trống = giữ key cũ)" />
+      <label>Bộ nhận giọng nói</label>
+      <select id="setEngine">
+        <option value="local">Chạy trên máy: miễn phí, không cần key (khuyên dùng)</option>
+        <option value="deepgram">Deepgram online: cần thêm key Deepgram</option>
+      </select>
+      <div id="dgBox" class="col hidden">
+        <label>Deepgram API key <small id="dgSet"></small></label>
+        <input id="setDeepgram" type="password" placeholder="Dán key Deepgram (để trống = giữ key cũ)" />
+        <label>Khách nói giọng</label>
+        <select id="setLang">
+          <option value="en">Tiếng Anh (tự nhận giọng)</option>
+          <option value="en-AU">Tiếng Anh – Úc</option>
+          <option value="en-US">Tiếng Anh – Mỹ</option>
+          <option value="en-GB">Tiếng Anh – Anh</option>
+        </select>
+      </div>
+      <label>Model AI</label>
+      <select id="setModel">
+        <option value="claude-opus-5-5">Claude Opus 5.5 (chính xác nhất)</option>
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (cân bằng)</option>
+        <option value="claude-haiku-5-5">Claude Haiku 5.5 (nhanh, rẻ nhất)</option>
+      </select>
+      <label>Giới thiệu công việc của bạn (giúp gợi ý trả lời sát hơn)</label>
+      <textarea id="setContext" rows="4" placeholder="VD: Tôi là kỹ sư dựng hình Revit/BIM, làm việc với khách hàng ở Úc về bản vẽ nhà ở, khung thép nhẹ…"></textarea>
+      <div class="kstatus" id="versionText"></div>
+      <div class="modal-actions">
+        <button id="btnCancel">Huỷ</button>
+        <button id="btnSave" class="primary">Lưu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hồ sơ dự án / khách hàng -->
+  <div id="profileModal" class="modal hidden">
+    <div class="modal-box">
+      <h2>📁 Hồ sơ dự án / khách hàng</h2>
+      <label>Tên hồ sơ</label>
+      <input id="pName" type="text" placeholder="VD: Anh John – Dự án nhà phố Lot 5" />
+      <label>Ghi chú về khách hàng và dự án</label>
+      <textarea id="pNotes" rows="5" placeholder="VD: John là chủ thầu, nói nhanh, hay hỏi tiến độ. Dự án nhà phố Lot 5: bản vẽ mặt đứng A2.01–A2.04. Đã thống nhất gửi Rev C trước thứ Sáu…"></textarea>
+      <label>Thư mục tài liệu (app đọc PDF, Word, Excel, CSV, txt, email .msg/.eml)</label>
+      <div id="pFolders" class="folders"></div>
+      <button id="pAddFolder">+ Thêm thư mục</button>
+      <details class="tips">
+        <summary>💡 Cách đưa dữ liệu Revit, email, chat Teams vào</summary>
+        <ul>
+          <li><b>Revit:</b> mở schedule (cửa, cửa sổ, phòng…) → <i>File → Export → Reports → Schedule</i> → lưu file .txt vào thư mục dự án. File .rvt không đọc trực tiếp được.</li>
+          <li><b>Email Outlook:</b> kéo email từ Outlook thả vào thư mục dự án (tạo file .msg).</li>
+          <li><b>Chat Teams:</b> bôi đen đoạn chat → copy → dán vào một file .txt trong thư mục dự án.</li>
+          <li>PDF dạng ảnh scan không có chữ nên app không đọc được.</li>
+        </ul>
+      </details>
+      <div class="modal-actions">
+        <button id="pDelete" class="danger">Xoá hồ sơ</button>
+        <span style="flex:1"></span>
+        <button id="pCancel">Huỷ</button>
+        <button id="pSave" class="primary">Lưu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Danh sách file đã đọc -->
+  <div id="filesModal" class="modal hidden">
+    <div class="modal-box">
+      <h2>📚 Tài liệu AI đang dùng</h2>
+      <div id="filesList" class="files"></div>
+      <div class="modal-actions">
+        <button id="fReload">🔄 Đọc lại</button>
+        <button id="fClose" class="primary">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

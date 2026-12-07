@@ -1,0 +1,39 @@
+# Mỗi lần đẩy tag dạng v1.2.3 lên GitHub: build bộ cài Windows và đăng lên Releases.
+# App đã cài sẽ tự thấy bản mới, tự tải phần thay đổi và báo người dùng khởi động lại.
+name: Build & release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Cài thư viện
+        run: npm ci
+
+      - name: Lấy mô hình nhận giọng nói từ bộ nhớ đệm
+        uses: actions/cache@v4
+        with:
+          path: models
+          key: models-${{ hashFiles('scripts/download-models.js') }}
+
+      - name: Tải mô hình (nếu chưa có trong bộ nhớ đệm)
+        run: npm run models
+
+      - name: Build bộ cài và đăng lên GitHub Releases
+        run: npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

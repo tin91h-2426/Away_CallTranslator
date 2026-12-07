@@ -1,0 +1,684 @@
+// Giao diện: chọn nguồn âm thanh, gửi âm thanh sang tiến trình chính, hiển thị dịch + gợi ý.
+const $ = (id) => document.getElementById(id);
+const SYSTEM_AUDIO = '__system__';
+
+let running = false;
+let mediaStream = null;
+let audioCtx = null;
+let platform = 'win32';
+const turns = new Map(); // id -> phần tử .vi
+
+// ---------- Nguồn âm thanh ----------
+
+async function loadSources() {
+  const sel = $('sourceSel');
+  const previous = sel.value || localStorage.getItem('source');
+  sel.innerHTML = '';
+  if (platform === 'win32') {
+    sel.add(new Option('🔊 Âm thanh hệ thống (khuyên dùng)', SYSTEM_AUDIO));
+  }
+  let devices = [];
+  try {
+    // Cần xin quyền 1 lần để thấy tên thiết bị
+    await window.api.micPermission();
+    const tmp = await navigator.mediaDevices.getUserMedia({ audio: true });
+    tmp.getTracks().forEach((t) => t.stop());
+    devices = await navigator.mediaDevices.enumerateDevices();
+  } catch {
+    devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+  }
+  for (const d of devices.filter((d) => d.kind === 'audioinput')) {
+    sel.add(new Option('🎙 ' + (d.label || 'Thiết bị ' + d.deviceId.slice(0, 6)), d.deviceId));
+  }
+  const values = [...sel.options].map((o) => o.value);
+  if (previous && values.includes(previous)) {
+    sel.value = previous;
+  } else if (platform !== 'win32') {
+    // macOS: ưu tiên thiết bị ảo BlackHole nếu có
+    const bh = [...sel.options].find((o) => /blackhole|loopback|soundflower/i.test(o.text));
+    if (bh) sel.value = bh.value;
+  }
+}
+
+async function openStream(source) {
+  if (source === SYSTEM_AUDIO) {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+    // Chỉ cần tiếng; giữ track hình nhưng tắt đi (dừng hẳn có thể làm mất tiếng)
+    stream.getVideoTracks().forEach((t) => (t.enabled = false));
+    if (!stream.getAudioTracks().length) throw new Error('Không bắt được âm thanh hệ thống.');
+    return stream;
+  }
+  return navigator.mediaDevices.getUserMedia({
+    audio: {
+      deviceId: source ? { exact: source } : undefined,
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+    },
+  });
+}
+
+async function startAudio() {
+  const source = $('sourceSel').value;
+  localStorage.setItem('source', source);
+  mediaStream = await openStream(source);
+  audioCtx = new AudioContext();
+  await audioCtx.audioWorklet.addModule('audio-worklet.js');
+  const src = audioCtx.createMediaStreamSource(new MediaStream(mediaStream.getAudioTracks()));
+  const node = new AudioWorkletNode(audioCtx, 'pcm-downsampler');
+  node.port.onmessage = (e) => {
+    window.api.sendAudio(e.data.pcm);
+    $('meterBar').style.width = Math.min(100, e.data.level * 300) + '%';
+  };
+  src.connect(node);
+  // Nối vào đầu ra nhưng tắt tiếng để worklet luôn chạy, không phát lại âm thanh
+  const mute = audioCtx.createGain();
+  mute.gain.value = 0;
+  node.connect(mute).connect(audioCtx.destination);
+}
+
+function stopAudio() {
+  if (mediaStream) mediaStream.getTracks().forEach((t) => t.stop());
+  if (audioCtx) audioCtx.close();
+  mediaStream = null;
+  audioCtx = null;
+  $('meterBar').style.width = '0';
+}
+
+// ---------- Bắt đầu / dừng ----------
+
+async function toggle() {
+  hideError();
+  if (running) {
+    running = false;
+    stopAudio();
+    await window.api.stop();
+    setRunningUI(false);
+    return;
+  }
+  $('btnStart').disabled = true;
+  try {
+    await window.api.start();
+    await startAudio();
+    running = true;
+    setRunningUI(true);
+  } catch (err) {
+    stopAudio();
+    await window.api.stop();
+    showError(cleanErr(err));
+  } finally {
+    $('btnStart').disabled = false;
+  }
+}
+
+function setRunningUI(on) {
+  $('btnStart').textContent = on ? '■ Dừng' : '▶ Bắt đầu nghe';
+  $('btnStart').classList.toggle('stop', on);
+  $('sourceSel').disabled = on;
+}
+
+function setStatus(s) {
+  const map = {
+    loading: 'Đang nạp bộ nhận giọng nói…',
+    listening: 'Đang nghe…',
+    reconnecting: 'Đang kết nối lại…',
+    stopped: 'Đang dừng',
+  };
+  $('statusText').textContent = map[s] || s;
+  $('dot').className = 'dot ' + s;
+}
+
+// ---------- Hiển thị ----------
+
+function addTurn({ id, text }, me = false) {
+  $('convEmpty')?.remove();
+  const div = document.createElement('div');
+  div.className = 'turn' + (me ? ' me' : '');
+  const en = document.createElement('div');
+  en.className = 'en';
+  en.textContent = text;
+  div.appendChild(en);
+  if (!me) {
+    const vi = document.createElement('div');
+    vi.className = 'vi pending';
+    div.appendChild(vi);
+    turns.set(id, vi);
+  }
+  $('conv').prepend(div);
+  scrollConv();
+}
+
+// Câu mới nhất nằm trên cùng
+function scrollConv() {
+  $('conv').scrollTop = 0;
+}
+
+function renderSuggestions(list) {
+  const box = $('suggestions');
+  box.innerHTML = '';
+  for (const s of list) {
+    const b = document.createElement('button');
+    b.className = 'sug';
+    const en = document.createElement('div');
+    en.className = 'en';
+    en.textContent = s.en;
+    const vi = document.createElement('div');
+    vi.className = 'vi';
+    vi.textContent = s.vi;
+    b.append(en, vi);
+    if (s.src) {
+      const src = document.createElement('div');
+      src.className = 'src';
+      src.textContent = s.src;
+      b.appendChild(src);
+    }
+    b.onclick = async () => {
+      await navigator.clipboard.writeText(s.en).catch(() => {});
+      box.querySelectorAll('.sug').forEach((x) => x.classList.remove('copied'));
+      b.classList.add('copied');
+    };
+    box.appendChild(b);
+  }
+}
+
+function showError(msg) {
+  $('errorBox').textContent = '⚠️ ' + msg;
+  $('errorBox').classList.remove('hidden');
+}
+function hideError() {
+  $('errorBox').classList.add('hidden');
+}
+function cleanErr(err) {
+  return String(err?.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+}
+
+// ---------- Cài đặt ----------
+
+async function openSettings() {
+  const s = await window.api.getSettings();
+  $('setDeepgram').value = '';
+  $('setAnthropic').value = '';
+  $('dgSet').textContent = s.deepgramKeySet ? '✓ đã lưu' : '';
+  $('anSet').textContent = s.anthropicKeySet ? '✓ đã lưu' : '';
+  $('setModel').value = s.model;
+  $('setLang').value = s.sttLanguage;
+  $('setEngine').value = s.sttEngine;
+  $('dgBox').classList.toggle('hidden', s.sttEngine !== 'deepgram');
+  $('setContext').value = s.context;
+  $('settingsModal').classList.remove('hidden');
+}
+
+async function saveSettings() {
+  await window.api.saveSettings({
+    deepgramKey: $('setDeepgram').value,
+    anthropicKey: $('setAnthropic').value,
+    model: $('setModel').value,
+    sttLanguage: $('setLang').value,
+    sttEngine: $('setEngine').value,
+    context: $('setContext').value,
+  });
+  $('settingsModal').classList.add('hidden');
+  if (running) showError('Đã lưu. Bấm Dừng rồi Bắt đầu lại để áp dụng.');
+}
+
+// ---------- Sự kiện ----------
+
+window.api.on('status', setStatus);
+window.api.on('error', showError);
+window.api.on('transcript:interim', (t) => {
+  $('interim').textContent = t;
+});
+window.api.on('transcript:final', (d) => addTurn(d));
+window.api.on('translation:delta', ({ id, delta }) => {
+  const el = turns.get(id);
+  if (el) {
+    el.textContent += delta;
+    scrollConv();
+  }
+});
+window.api.on('translation:done', ({ id }) => turns.get(id)?.classList.remove('pending'));
+window.api.on('suggestions', ({ list }) => renderSuggestions(list));
+
+$('btnStart').onclick = toggle;
+$('btnSettings').onclick = openSettings;
+$('btnCancel').onclick = () => $('settingsModal').classList.add('hidden');
+$('btnSave').onclick = saveSettings;
+$('setEngine').onchange = () => $('dgBox').classList.toggle('hidden', $('setEngine').value !== 'deepgram');
+$('btnClear').onclick = () => {
+  $('conv').innerHTML = '';
+  turns.clear();
+};
+$('btnPin').onclick = async () => {
+  const on = !$('btnPin').classList.contains('active');
+  const now = await window.api.pin(on);
+  $('btnPin').classList.toggle('active', now);
+};
+$('btnManual').onclick = async () => {
+  const t = $('manualInput').value.trim();
+  if (!t) return;
+  hideError();
+  try {
+    await window.api.manual(t);
+    $('manualInput').value = '';
+  } catch (err) {
+    showError(cleanErr(err));
+  }
+};
+$('btnMine').onclick = () => {
+  const t = $('manualInput').value.trim();
+  if (t && !recording) {
+    // Gõ tay tiếng Việt -> dịch ra tiếng Anh
+    hideError();
+    window.api.meText(t).catch((err) => showError(cleanErr(err)));
+    $('manualInput').value = '';
+    return;
+  }
+  toggleRecord();
+};
+// Enter = "Tôi nói" (gõ tiếng Việt cho nhanh)
+$('manualInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('btnMine').click();
+});
+
+// ---------- "Tôi nói": ghi âm mic của bạn ----------
+
+let recording = false;
+let micStream = null;
+let micCtx = null;
+let micChunks = [];
+let micTimer = null;
+let micStart = 0;
+let hotkeyLabel = 'Ctrl+Shift+Space';
+const MAX_RECORD_SEC = 60;
+
+async function toggleRecord() {
+  if (recording) return stopRecord();
+  hideError();
+  try {
+    await window.api.micPermission();
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    micCtx = new AudioContext();
+    await micCtx.audioWorklet.addModule('audio-worklet.js');
+    const src = micCtx.createMediaStreamSource(micStream);
+    const node = new AudioWorkletNode(micCtx, 'pcm-downsampler');
+    micChunks = [];
+    node.port.onmessage = (e) => micChunks.push(new Int16Array(e.data.pcm));
+    const mute = micCtx.createGain();
+    mute.gain.value = 0;
+    src.connect(node).connect(mute).connect(micCtx.destination);
+  } catch (err) {
+    cleanupMic();
+    showError('Không mở được micro: ' + cleanErr(err));
+    return;
+  }
+  window.api.mePrepare(); // nạp bộ nghe tiếng Việt trong lúc bạn đang nói
+  recording = true;
+  micStart = Date.now();
+  $('btnMine').classList.add('recording');
+  showMine({ label: '🎙 Đang nghe bạn nói tiếng Việt…', en: '', vi: `Nói xong bấm ⏹ hoặc ${hotkeyLabel}` });
+  const tick = () => {
+    const sec = Math.floor((Date.now() - micStart) / 1000);
+    $('btnMine').textContent = `⏹ Xong (${sec}s)`;
+    if (sec >= MAX_RECORD_SEC) stopRecord();
+  };
+  tick();
+  micTimer = setInterval(tick, 500);
+}
+
+function cleanupMic() {
+  clearInterval(micTimer);
+  if (micStream) micStream.getTracks().forEach((t) => t.stop());
+  if (micCtx) micCtx.close();
+  micStream = null;
+  micCtx = null;
+}
+
+async function stopRecord() {
+  recording = false;
+  // đợi thêm một chút để lấy nốt đoạn cuối
+  await new Promise((r) => setTimeout(r, 250));
+  cleanupMic();
+  $('btnMine').classList.remove('recording');
+  $('btnMine').textContent = '🎤 Tôi nói';
+  const total = micChunks.reduce((n, c) => n + c.length, 0);
+  const pcm = new Int16Array(total);
+  let o = 0;
+  for (const c of micChunks) {
+    pcm.set(c, o);
+    o += c.length;
+  }
+  micChunks = [];
+  showMine({ label: '⏳ Đang nhận giọng nói…', en: '', vi: '' });
+  try {
+    await window.api.meVoice(pcm.buffer);
+  } catch (err) {
+    showError(cleanErr(err));
+    hideMine();
+  }
+}
+
+const mineEls = {};
+function showMine({ label, en, vi, pending }) {
+  const box = $('mine');
+  box.classList.remove('hidden');
+  if (!mineEls.card) {
+    const card = document.createElement('button');
+    card.className = 'mine-card';
+    mineEls.label = document.createElement('div');
+    mineEls.label.className = 'label';
+    mineEls.en = document.createElement('div');
+    mineEls.en.className = 'en';
+    mineEls.vi = document.createElement('div');
+    mineEls.vi.className = 'vi';
+    card.append(mineEls.label, mineEls.en, mineEls.vi);
+    card.onclick = async () => {
+      const text = mineEls.en.textContent.trim();
+      if (!text) return;
+      await navigator.clipboard.writeText(text).catch(() => {});
+      card.classList.add('copied');
+    };
+    mineEls.card = card;
+    box.appendChild(card);
+  }
+  mineEls.card.classList.remove('copied');
+  mineEls.label.textContent = label;
+  mineEls.en.textContent = en;
+  mineEls.en.classList.toggle('pending', !!pending);
+  mineEls.vi.textContent = vi;
+  box.parentElement.scrollTop = 0;
+}
+function hideMine() {
+  $('mine').classList.add('hidden');
+}
+
+let mineTurnVi = null;
+window.api.on('me:toggle', () => toggleRecord());
+window.api.on('me:recognizing', () => showMine({ label: '⏳ Đang nhận giọng nói…', en: '', vi: '' }));
+window.api.on('me:empty', () =>
+  showMine({ label: '🤔 Không nghe rõ', en: '', vi: 'Thử nói lại gần micro hơn, hoặc gõ câu tiếng Việt vào ô bên dưới.' }),
+);
+window.api.on('me:recognized', ({ vi }) => {
+  showMine({ label: '🗣 Đọc câu này cho khách (bấm để copy)', en: '', vi: 'Bạn nói: ' + vi, pending: true });
+  // thêm vào khung hội thoại
+  $('convEmpty')?.remove();
+  const div = document.createElement('div');
+  div.className = 'turn me';
+  const en = document.createElement('div');
+  en.className = 'en';
+  const v = document.createElement('div');
+  v.className = 'vi-small';
+  v.textContent = vi;
+  div.append(en, v);
+  $('conv').prepend(div);
+  mineTurnVi = en;
+  scrollConv();
+});
+window.api.on('me:delta', ({ delta }) => {
+  if (mineEls.en) mineEls.en.textContent += delta;
+  if (mineTurnVi) mineTurnVi.textContent += delta;
+});
+window.api.on('me:done', ({ en }) => {
+  if (mineEls.en) {
+    mineEls.en.classList.remove('pending');
+    if (en) mineEls.en.textContent = en;
+  }
+  if (mineTurnVi && en) mineTurnVi.textContent = en;
+  mineTurnVi = null;
+  scrollConv();
+});
+// Khách nói câu mới -> ẩn câu cũ của bạn để nhường chỗ cho gợi ý mới
+window.api.on('transcript:final', () => hideMine());
+
+
+// ---------- Hồ sơ dự án / khách hàng ----------
+
+let profiles = [];
+let activeProfileId = '';
+let editing = null; // hồ sơ đang sửa trong bảng
+let kStats = null;
+
+function newId() {
+  return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function renderProfileSelect() {
+  const sel = $('profileSel');
+  sel.innerHTML = '';
+  sel.add(new Option('— Không dùng hồ sơ —', ''));
+  for (const p of profiles) sel.add(new Option(p.name || '(chưa đặt tên)', p.id));
+  sel.add(new Option('+ Tạo hồ sơ mới…', '__new__'));
+  sel.value = activeProfileId;
+}
+
+async function saveProfiles() {
+  await window.api.saveSettings({ profiles, activeProfile: activeProfileId });
+  renderProfileSelect();
+}
+
+$('profileSel').onchange = async () => {
+  const v = $('profileSel').value;
+  if (v === '__new__') {
+    $('profileSel').value = activeProfileId;
+    openProfile(null);
+    return;
+  }
+  activeProfileId = v;
+  kStats = null;
+  renderKStatus();
+  await saveProfiles();
+};
+
+function openProfile(p) {
+  editing = p ? JSON.parse(JSON.stringify(p)) : { id: newId(), name: '', notes: '', folders: [], isNew: true };
+  $('pName').value = editing.name;
+  $('pNotes').value = editing.notes;
+  $('pDelete').classList.toggle('hidden', !!editing.isNew);
+  renderFolders();
+  $('profileModal').classList.remove('hidden');
+  $('pName').focus();
+}
+
+function renderFolders() {
+  const box = $('pFolders');
+  box.innerHTML = '';
+  if (!editing.folders.length) {
+    box.innerHTML = '<div class="kstatus">Chưa có thư mục nào.</div>';
+    return;
+  }
+  editing.folders.forEach((f, i) => {
+    const row = document.createElement('div');
+    row.className = 'folder';
+    const span = document.createElement('span');
+    span.textContent = '\u200E' + f + '\u200E'; // giữ đúng thứ tự dấu \ / khi hiển thị
+    span.title = f;
+    const del = document.createElement('button');
+    del.textContent = '✕';
+    del.title = 'Bỏ thư mục này';
+    del.onclick = () => {
+      editing.folders.splice(i, 1);
+      renderFolders();
+    };
+    row.append(span, del);
+    box.appendChild(row);
+  });
+}
+
+$('btnProfile').onclick = () => openProfile(profiles.find((p) => p.id === activeProfileId) || null);
+$('pAddFolder').onclick = async () => {
+  const picked = await window.api.pickFolders();
+  for (const f of picked) if (!editing.folders.includes(f)) editing.folders.push(f);
+  renderFolders();
+};
+$('pCancel').onclick = () => $('profileModal').classList.add('hidden');
+$('pSave').onclick = async () => {
+  editing.name = $('pName').value.trim() || 'Hồ sơ ' + (profiles.length + 1);
+  editing.notes = $('pNotes').value.trim();
+  const { isNew, ...p } = editing;
+  const i = profiles.findIndex((x) => x.id === p.id);
+  if (i >= 0) profiles[i] = p;
+  else profiles.push(p);
+  activeProfileId = p.id;
+  $('profileModal').classList.add('hidden');
+  await saveProfiles();
+};
+$('pDelete').onclick = async () => {
+  if (!confirm(`Xoá hồ sơ "${editing.name}"? (Không xoá file trên máy)`)) return;
+  profiles = profiles.filter((p) => p.id !== editing.id);
+  if (activeProfileId === editing.id) activeProfileId = '';
+  $('profileModal').classList.add('hidden');
+  kStats = null;
+  renderKStatus();
+  await saveProfiles();
+};
+
+function renderKStatus(progress) {
+  const el = $('kStatus');
+  const p = profiles.find((x) => x.id === activeProfileId);
+  if (!p) {
+    el.textContent = '';
+    return;
+  }
+  if (progress && progress.done < progress.total) {
+    el.textContent = `📚 Đang đọc tài liệu ${progress.done}/${progress.total}… ${progress.file || ''}`;
+    return;
+  }
+  if (!(p.folders || []).length) {
+    el.textContent = p.notes ? '📝 Dùng ghi chú của hồ sơ (chưa có thư mục tài liệu)' : '';
+    return;
+  }
+  if (!kStats) {
+    el.textContent = '📚 Đang đọc tài liệu…';
+    return;
+  }
+  el.innerHTML = '';
+  const a = document.createElement('a');
+  const tk = kStats.approxTokens < 1000 ? '<1k' : '~' + Math.round(kStats.approxTokens / 1000) + 'k';
+  a.textContent = `📚 AI đang dùng ${kStats.files} file (${tk} token) · bấm để xem`;
+  a.onclick = openFiles;
+  el.appendChild(a);
+  if (kStats.skipped.length) el.append(` · bỏ qua ${kStats.skipped.length}`);
+}
+
+function openFiles() {
+  const box = $('filesList');
+  box.innerHTML = '';
+  const add = (cls, text) => {
+    const d = document.createElement('div');
+    d.className = cls;
+    d.textContent = text;
+    box.appendChild(d);
+  };
+  const h = (t) => {
+    const e = document.createElement('h3');
+    e.textContent = t;
+    box.appendChild(e);
+  };
+  h(`Đã đọc (${kStats?.used.length || 0})`);
+  for (const u of kStats?.used || []) add('ok', u.file + (u.cut ? ' (lấy phần đầu)' : ''));
+  if (kStats?.skipped.length) {
+    h(`Bỏ qua (${kStats.skipped.length})`);
+    for (const k of kStats.skipped) add('skip', `${k.file}: ${k.reason}`);
+  }
+  $('filesModal').classList.remove('hidden');
+}
+$('fClose').onclick = () => $('filesModal').classList.add('hidden');
+$('fReload').onclick = async () => {
+  $('filesModal').classList.add('hidden');
+  kStats = null;
+  renderKStatus();
+  await window.api.reloadProject();
+};
+
+window.api.on('knowledge:progress', (prog) => {
+  if (prog.profileId === activeProfileId) renderKStatus(prog);
+});
+window.api.on('knowledge:status', ({ profileId, stats }) => {
+  if (profileId !== activeProfileId) return;
+  kStats = stats;
+  renderKStatus();
+});
+
+
+// ---------- Cập nhật ----------
+
+let upd = { state: 'idle' };
+let updDismissed = false;
+let updManual = false; // người dùng tự bấm kiểm tra -> báo cả khi "đã là bản mới nhất"
+
+function renderUpdate() {
+  const bar = $('updateBar');
+  const show = (text, ready = false) => {
+    $('updateText').textContent = text;
+    $('updateBtn').classList.toggle('hidden', !ready);
+    bar.classList.toggle('hidden', updDismissed && !ready);
+  };
+  $('btnUpdate').classList.toggle('has-update', upd.state === 'ready');
+  $('versionText').textContent = `Phiên bản ${upd.version || ''}`;
+  switch (upd.state) {
+    case 'checking':
+      if (updManual) show('🔄 Đang kiểm tra bản mới…');
+      break;
+    case 'downloading':
+      show(`⬇️ Đang tải bản ${upd.newVersion || 'mới'}… ${upd.percent || 0}%`);
+      break;
+    case 'ready':
+      updDismissed = false;
+      show(`✅ Bản ${upd.newVersion} đã sẵn sàng.`, true);
+      break;
+    case 'latest':
+      if (updManual) show(`✓ Bạn đang dùng bản mới nhất (${upd.version}).`);
+      updManual = false;
+      break;
+    case 'error':
+      if (updManual) show('⚠️ Không kiểm tra được cập nhật: ' + (upd.message || '').slice(0, 140));
+      updManual = false;
+      break;
+    case 'dev':
+      if (updManual) show('Đang chạy từ mã nguồn, không tự cập nhật.');
+      updManual = false;
+      break;
+    default:
+      bar.classList.add('hidden');
+  }
+}
+
+window.api.on('update:state', (st) => {
+  upd = st;
+  renderUpdate();
+});
+$('btnUpdate').onclick = async () => {
+  if (upd.state === 'ready') return window.api.updateInstall();
+  updManual = true;
+  updDismissed = false;
+  upd = { ...upd, state: 'checking' };
+  renderUpdate();
+  upd = await window.api.updateCheck();
+  renderUpdate();
+};
+$('updateBtn').onclick = () => window.api.updateInstall();
+$('updateClose').onclick = () => {
+  updDismissed = true;
+  $('updateBar').classList.add('hidden');
+};
+
+(async () => {
+  platform = await window.api.platform();
+  hotkeyLabel = await window.api.hotkey();
+  upd = await window.api.updateGet();
+  renderUpdate();
+  $('btnMine').title += ` Phím tắt (kể cả khi đang ở Teams): ${hotkeyLabel}`;
+  await loadSources();
+  navigator.mediaDevices.addEventListener?.('devicechange', () => {
+    if (!running) loadSources();
+  });
+  const s = await window.api.getSettings();
+  profiles = s.profiles || [];
+  activeProfileId = s.activeProfile || '';
+  renderProfileSelect();
+  const ks = await window.api.projectStatus();
+  if (ks.profileId === activeProfileId) kStats = ks.stats;
+  renderKStatus();
+  if (!s.anthropicKeySet || (s.sttEngine === 'deepgram' && !s.deepgramKeySet)) openSettings();
+})();

@@ -5,7 +5,7 @@ const { groqChatStream } = require('./groq-chat');
 
 const MAX_HISTORY = 30; // số lượt hội thoại giữ lại làm ngữ cảnh
 const TRANSLATE_CONTEXT = 6; // dịch chỉ cần vài câu trước làm ngữ cảnh: ngắn thì model trả lời nhanh
-const SUGGEST_DELAY_MS = 1400; // khách ngừng nói chừng này thì mới gợi ý (mỗi đoạn ngắn không gợi ý riêng)
+const SUGGEST_DELAY_MS = 2200; // khách ngừng nói chừng này thì mới gợi ý (mỗi đoạn ngắn không gợi ý riêng); đủ lâu để câu khách nói trọn vẹn hơn, gợi ý đúng trọng tâm hơn
 const FAST_MODEL = 'claude-haiku-5-5';
 const GROQ_MODEL = 'openai/gpt-oss-120b'; // xác nhận có thật trên Groq (free tier); đổi được trong Cài đặt nếu Groq đổi tên/bỏ model này
 
@@ -36,7 +36,7 @@ The user just said, in Vietnamese, what they want to tell the client. Turn it in
 function suggestSystem(context, hasProject) {
   return `You help a Vietnamese professional reply in English during a live business call with an English-speaking client.
 ${context ? `About the user and their work: ${context}\n` : ''}
-Given the conversation so far and the client's latest utterance, write 3 natural reply options the user could say out loud right now.
+Given the conversation so far and the client's latest utterance, write 2 natural reply options the user could say out loud right now.
 ${
   hasProject
     ? `- Ground the replies in the project information above (customer notes, documents, emails, chats, Revit schedules). When the client asks about something the documents answer (dimensions, marks, dates, revisions, status of an RFI, what was agreed), give the concrete answer from the documents in at least one reply.
@@ -45,10 +45,10 @@ ${
 `
     : `- Do not invent facts, dates or numbers the user did not give; use placeholders like [date] instead.
 `
-}- Order matters: the FIRST line must be the shortest, most direct reply — straight to the point, one short sentence (max ~8 words), something the user can say immediately without thinking, no hedging or extra clauses. The 2nd and 3rd lines can be longer and more complete (clarifying question, next step, more detail), 1-3 sentences each.
-- Vary them: e.g. the short direct answer first, then one that asks a clarifying question, one that proposes a next step.
+}- Line 1: the shortest, most direct reply — straight to the point, one short sentence (max ~8 words), something the user can say immediately without thinking, no hedging or extra clauses.
+- Line 2: a longer, more complete reply (more detail, a clarifying question, or a next step), 1-3 sentences.
 - Spoken style, clear and simple English, complete enough to say as-is.
-- Output exactly 3 lines, no numbering, no extra text. Each line: English reply ||| short Vietnamese meaning ||| source file name the facts came from (leave empty if none)`;
+- Output exactly 2 lines, no numbering, no extra text. Each line: English reply ||| short Vietnamese meaning ||| source file name the facts came from (leave empty if none)`;
 }
 
 class Assistant {
@@ -383,7 +383,7 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
         // có tài liệu dự án thì cho AI suy nghĩ kỹ hơn một chút để tra cứu
         effort: this.project?.docs ? 'medium' : 'low',
         system: this.system(suggestSystem(this.context, !!this.project)),
-        user: `Conversation so far:\n${this.transcript()}\n\nThe client just said: "${utterance}"\nWrite the 3 reply options now.`,
+        user: `Conversation so far:\n${this.transcript()}\n\nThe client just said: "${utterance}"\nWrite the 2 reply options now.`,
         forceProvider: provider,
       });
       let text = '';
@@ -419,7 +419,7 @@ function parseLines(text, final) {
   return lines
     .map((l) => l.trim().replace(/^[-*\d.)\s]+/, ''))
     .filter(Boolean)
-    .slice(0, 3)
+    .slice(0, 2)
     .map((l) => {
       const [en, vi, src] = l.split('|||');
       return { en: (en || '').trim(), vi: (vi || '').trim(), src: (src || '').trim() };

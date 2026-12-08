@@ -42,6 +42,7 @@ class GroqSTT extends LocalSTT {
   // false = dùng Groq (không chữ tạm, đoạn dài hơn để tiết kiệm hạn mức); true = nhận giọng trên máy như bình thường
   setLocalMode(local) {
     this.localMode = local;
+    this.emit('mode', local);
     this.interimEvery = local ? 1200 : Infinity;
     this.softCutSec = local ? 3 : 4;
     this.maxSegmentSec = local ? 7 : 9;

@@ -12,10 +12,11 @@ const DEFAULTS = {
   pinned: false, // ghim luôn nổi trên cùng: mặc định tắt, cửa sổ hoạt động như app bình thường
   translateModel: 'claude-haiku-5-5', // dịch câu khách nói: model nhanh
   sttLanguage: 'en',
-  sttEngine: 'local', // 'local' = chạy trên máy (miễn phí) | 'groq' = Groq online (có gói miễn phí) | 'deepgram' = dịch vụ online
+  sttEngine: 'auto', // 'local' = chạy trên máy (miễn phí) | 'groq' = Groq online (có gói miễn phí) | 'deepgram' = dịch vụ online
   context: '',
   glossary: '', // thuật ngữ riêng: mỗi dòng "term" hoặc "term = nghĩa tiếng Việt"
   useGpu: true, // nhận giọng bằng card đồ hoạ rời nếu máy có (NVIDIA/AMD/Intel Arc), không thì CPU
+  sttAutoMigrated: false,
   gpuState: 'auto', // 'auto' | 'trying' (đang thử, nếu app sập giữa chừng thì lần sau thành 'bad') | 'ok' | 'bad'
   liveClient: true, // dịch tạm câu khách khi họ còn đang nói
   profiles: [], // [{ id, name, notes, folders: [] }] hồ sơ dự án / khách hàng
@@ -51,7 +52,16 @@ function decrypt(value) {
 
 function readStored() {
   try {
-    return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(file(), 'utf8')) };
+    const s = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(file(), 'utf8')) };
+    // một lần: đưa người dùng cũ (đang để 'local') sang chế độ tự động
+    if (!s.sttAutoMigrated) {
+      if (s.sttEngine === 'local') s.sttEngine = 'auto';
+      s.sttAutoMigrated = true;
+      try {
+        fs.writeFileSync(file(), JSON.stringify(s, null, 2));
+      } catch {}
+    }
+    return s;
   } catch {
     return { ...DEFAULTS };
   }

@@ -174,7 +174,8 @@ ipcMain.handle('session:start', async () => {
   const cfg = settings.getFull();
   if (!cfg.anthropicKey) throw new Error('Chưa nhập Anthropic API key (bấm ⚙️ Cài đặt).');
   const useDeepgram = cfg.sttEngine === 'deepgram';
-  const useGroq = cfg.sttEngine === 'groq';
+  const auto = cfg.sttEngine === 'auto'; // tự động: Groq online (nếu có key) -> card đồ hoạ -> CPU, không đứt quãng
+  const useGroq = cfg.sttEngine === 'groq' || (auto && !!cfg.groqKey);
   if (useDeepgram && !cfg.deepgramKey) throw new Error('Chưa nhập Deepgram API key (bấm ⚙️ Cài đặt).');
   if (useGroq && !cfg.groqKey) throw new Error('Chưa nhập Groq API key (bấm ⚙️ Cài đặt).');
 
@@ -193,11 +194,11 @@ ipcMain.handle('session:start', async () => {
     dg = new DeepgramStream({ apiKey: cfg.deepgramKey, language: cfg.sttLanguage || 'en', keyterms });
   } else if (useGroq) {
     const terms = (cfg.glossary || '').split('\n').map((l) => l.split('=')[0].trim()).filter(Boolean);
+    // bộ dự phòng trên máy (card đồ hoạ nếu có, không thì CPU) nạp sẵn ở nền để lúc Groq hết hạn mức là chạy ngay
+    if (!localStt) localStt = new LocalSTT({ modelDir: MODEL_DIR, gpu: await gpuWanted(cfg) });
+    localStt.host.start().then(markGpu).catch(() => {});
     dg = new GroqSTT({ apiKey: cfg.groqKey, language: cfg.sttLanguage || 'en', prompt: terms.length ? 'Terms: ' + terms.join(', ') + '.' : '',
-      getLocalHost: () => {
-        if (!localStt) localStt = new LocalSTT({ modelDir: MODEL_DIR });
-        return localStt.host;
-      },
+      getLocalHost: () => localStt.host,
     });
   } else {
     if (!localStt) localStt = new LocalSTT({ modelDir: MODEL_DIR, gpu: await gpuWanted(cfg) });
@@ -208,13 +209,24 @@ ipcMain.handle('session:start', async () => {
   dg.on('error', (msg) => send('error', msg));
   dg.on('interim', (text) => clientInterim(text));
   dg.on('utterance', (text) => handleUtterance(text));
+  if (useGroq) dg.on('mode', (local) => send('engine', engineLabel(local)));
   await dg.connect();
   if (dg === localStt) {
-    send('engine', localStt.host.device === 'gpu' ? 'Nhận giọng: card đồ hoạ' : 'Nhận giọng: CPU');
-    if (settings.getFull().gpuState === 'trying') settings.save({ gpuState: localStt.host.device === 'gpu' ? 'ok' : 'bad' });
-  } else send('engine', 'Nhận giọng: online');
+    send('engine', engineLabel(true));
+    markGpu();
+  } else if (useGroq) send('engine', engineLabel(false));
+  else send('engine', 'Nhận giọng: online');
   return true;
 });
+
+function engineLabel(local) {
+  const dev = localStt && localStt.host.device === 'gpu' ? 'card đồ hoạ' : 'CPU';
+  if (!local) return 'Nhận giọng: online (Groq), dự phòng ' + (localStt && localStt.host.ready ? dev : 'trên máy');
+  return 'Nhận giọng: ' + dev + (dg && dg !== localStt ? ' (Groq tạm không dùng được)' : '');
+}
+function markGpu() {
+  if (settings.getFull().gpuState === 'trying') settings.save({ gpuState: localStt.host.device === 'gpu' ? 'ok' : 'bad' });
+}
 
 // Có card đồ hoạ rời thì thử chạy nhận giọng bằng card (chỉ Windows). Đánh dấu "đang thử" trước khi nạp:
 // nếu driver làm app sập thì lần sau tự bỏ qua card, không bị kẹt.

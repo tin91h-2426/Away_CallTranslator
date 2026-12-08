@@ -217,7 +217,7 @@ async function openSettings() {
   $('dgSet').textContent = s.deepgramKeySet ? '✓ đã lưu' : '';
   $('setGroq').value = '';
   $('gqSet').textContent = s.groqKeySet ? '✓ đã lưu' : '';
-  $('groqBox').classList.toggle('hidden', s.sttEngine !== 'groq');
+  $('groqBox').classList.toggle('hidden', !['groq', 'auto'].includes(s.sttEngine));
   $('anSet').textContent = s.anthropicKeySet ? '✓ đã lưu' : '';
   $('setModel').value = s.model;
   $('setTranslateModel').value = s.translateModel || 'claude-haiku-5-5';
@@ -286,7 +286,7 @@ $('btnCancel').onclick = () => $('settingsModal').classList.add('hidden');
 $('btnSave').onclick = saveSettings;
 $('setEngine').onchange = () => {
   $('dgBox').classList.toggle('hidden', $('setEngine').value !== 'deepgram');
-  $('groqBox').classList.toggle('hidden', $('setEngine').value !== 'groq');
+  $('groqBox').classList.toggle('hidden', !['groq', 'auto'].includes($('setEngine').value));
 };
 $('btnClear').onclick = () => {
   if (log.length && !exported && !confirm('Cuộc họp này chưa được lưu. Xoá luôn nội dung?')) return;

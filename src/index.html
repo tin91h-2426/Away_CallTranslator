@@ -122,8 +122,9 @@
       <h2>⚙️ Cài đặt</h2>
       <label>AI dịch / gợi ý trả lời</label>
       <select id="setAiProvider">
-        <option value="anthropic">Claude (chính xác nhất, tính phí theo lượt dùng)</option>
-        <option value="groq">Groq (miễn phí, không cần key Anthropic — dùng chung key Groq ở dưới)</option>
+        <option value="auto">Tự động (khuyên dùng): ưu tiên Claude, hết hạn mức/quá tải mới chuyển Groq</option>
+        <option value="anthropic">Chỉ Claude (chính xác nhất, tính phí theo lượt dùng)</option>
+        <option value="groq">Chỉ Groq (miễn phí, không cần key Anthropic)</option>
       </select>
       <div id="anBox" class="col">
         <label>Anthropic API key <small id="anSet"></small></label>
@@ -136,7 +137,7 @@
         <input id="setGroqModel" type="text" placeholder="openai/gpt-oss-120b" />
         <label>Model Groq cho dịch nhanh</label>
         <input id="setGroqTranslateModel" type="text" placeholder="openai/gpt-oss-120b" />
-        <small class="kstatus">Groq không chính xác và không hỗ trợ nhiều tính năng nâng cao bằng Claude, nhưng miễn phí. Xem danh sách model hiện có ở console.groq.com/docs/models nếu model trên báo không tìm thấy.</small>
+        <small class="kstatus">Chế độ Tự động cũng dùng key này: hết hạn mức hoặc Claude quá tải thì tự chuyển sang đây trong 2 phút rồi thử lại Claude. Groq không chính xác và không hỗ trợ nhiều tính năng nâng cao bằng Claude, nhưng miễn phí. Xem danh sách model hiện có ở console.groq.com/docs/models nếu model trên báo không tìm thấy.</small>
       </div>
       <label>Bộ nhận giọng nói</label>
       <select id="setEngine">

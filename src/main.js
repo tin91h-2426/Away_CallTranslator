@@ -442,8 +442,11 @@ function ensureAssistant() {
 function needAiKey(cfg) {
   if (cfg.aiProvider === 'groq') {
     if (!cfg.groqKey) throw new Error('Chưa nhập Groq API key (bấm ⚙️ Cài đặt).');
-  } else if (!cfg.anthropicKey) {
-    throw new Error('Chưa nhập Anthropic API key (bấm ⚙️ Cài đặt). Không có key Claude? Chọn "Groq (miễn phí)" ở mục AI trong Cài đặt.');
+  } else if (cfg.aiProvider === 'anthropic') {
+    if (!cfg.anthropicKey) throw new Error('Chưa nhập Anthropic API key (bấm ⚙️ Cài đặt). Không có key Claude? Chọn "Tự động" hoặc "Groq (miễn phí)" ở mục AI trong Cài đặt.');
+  } else if (!cfg.anthropicKey && !cfg.groqKey) {
+    // 'auto': cần ít nhất một trong hai key
+    throw new Error('Chưa nhập key Anthropic hoặc Groq nào (bấm ⚙️ Cài đặt). Cần ít nhất một key để dịch/gợi ý trả lời.');
   }
 }
 

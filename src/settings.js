@@ -8,7 +8,7 @@ const DEFAULTS = {
   deepgramKey: '',
   groqKey: '',
   anthropicKey: '',
-  aiProvider: 'anthropic', // 'anthropic' (Claude, cần key Anthropic) | 'groq' (miễn phí, dùng chung key Groq)
+  aiProvider: 'auto', // 'auto' (khuyên dùng): ưu tiên Claude nếu có key, hết hạn mức/quá tải mới chuyển Groq | 'anthropic' (chỉ Claude) | 'groq' (chỉ Groq, miễn phí)
   groqModel: 'openai/gpt-oss-120b', // model Groq cho gợi ý trả lời / biên bản / hỏi tài liệu
   groqTranslateModel: 'openai/gpt-oss-120b', // model Groq cho dịch nhanh
   model: 'claude-opus-5-5',

@@ -226,9 +226,9 @@ async function openSettings() {
   $('gqSet').textContent = s.groqKeySet ? '✓ đã lưu' : '';
   $('groqBox').classList.toggle('hidden', !['groq', 'auto'].includes(s.sttEngine));
   $('anSet').textContent = s.anthropicKeySet ? '✓ đã lưu' : '';
-  $('setAiProvider').value = s.aiProvider || 'anthropic';
-  $('anBox').classList.toggle('hidden', (s.aiProvider || 'anthropic') !== 'anthropic');
-  $('aiGroqBox').classList.toggle('hidden', s.aiProvider !== 'groq');
+  $('setAiProvider').value = s.aiProvider || 'auto';
+  $('anBox').classList.toggle('hidden', s.aiProvider === 'groq');
+  $('aiGroqBox').classList.toggle('hidden', s.aiProvider === 'anthropic');
   $('setGroqAi').value = '';
   $('gqSet2').textContent = s.groqKeySet ? '✓ đã lưu' : '';
   $('setGroqModel').value = s.groqModel || 'openai/gpt-oss-120b';
@@ -343,8 +343,9 @@ $('setEngine').onchange = () => {
   $('groqBox').classList.toggle('hidden', !['groq', 'auto'].includes($('setEngine').value));
 };
 $('setAiProvider').onchange = () => {
-  $('anBox').classList.toggle('hidden', $('setAiProvider').value !== 'anthropic');
-  $('aiGroqBox').classList.toggle('hidden', $('setAiProvider').value !== 'groq');
+  const v = $('setAiProvider').value;
+  $('anBox').classList.toggle('hidden', v === 'groq');
+  $('aiGroqBox').classList.toggle('hidden', v === 'anthropic');
 };
 $('btnClear').onclick = () => {
   if (log.length && !exported && !confirm('Cuộc họp này chưa được lưu. Xoá luôn nội dung?')) return;
@@ -1062,6 +1063,8 @@ $('updateClose').onclick = () => {
   const ks = await window.api.projectStatus();
   if (ks.profileId === activeProfileId) kStats = ks.stats;
   renderKStatus();
-  const needAi = (s.aiProvider === 'groq' ? !s.groqKeySet : !s.anthropicKeySet) || (s.sttEngine === 'deepgram' && !s.deepgramKeySet);
+  const needAi =
+    (s.aiProvider === 'groq' ? !s.groqKeySet : s.aiProvider === 'anthropic' ? !s.anthropicKeySet : !s.anthropicKeySet && !s.groqKeySet) ||
+    (s.sttEngine === 'deepgram' && !s.deepgramKeySet);
   if (needAi) openSettings();
 })();

@@ -57,11 +57,14 @@ class Assistant {
     // provider 'groq': dùng Groq (chung key với bộ nhận giọng Groq) thay cho Claude khi không có key Anthropic.
     // Không hỗ trợ đánh dấu cache (cache_control) hay fallback phía server như Anthropic: hệ thống dự án vẫn gửi
     // kèm mỗi lần gọi, chỉ không được giá rẻ hơn cho các lần sau.
-    this.provider = provider === 'groq' ? 'groq' : 'anthropic';
+    // 'auto' (mặc định): ưu tiên Claude nếu có key; không có key, hoặc Claude báo hết hạn mức/quá tải,
+    // thì tự chuyển sang Groq (xem pickProvider()); 'anthropic'/'groq': ép dùng đúng một bên, báo lỗi thẳng nếu bên đó hỏng.
+    this.provider = provider === 'groq' || provider === 'anthropic' ? provider : 'auto';
     this.groqKey = groqKey || '';
     this.groqModel = groqModel || GROQ_MODEL;
     this.groqTranslateModel = groqTranslateModel || GROQ_MODEL;
-    this.client = this.provider === 'anthropic' ? new Anthropic({ apiKey }) : null;
+    this.client = apiKey ? new Anthropic({ apiKey }) : null;
+    this.groqCooldownUntil = 0; // ở chế độ auto: sau khi Claude hết hạn mức, tạm dùng Groq tới lúc này rồi mới thử lại Claude
     this.model = model || 'claude-opus-5-5';
     this.translateModel = translateModel || FAST_MODEL; // dịch dùng model nhanh để chữ tiếng Việt hiện ngay
     this.pendingClient = []; // các đoạn khách vừa nói, chưa gợi ý
@@ -136,15 +139,34 @@ The block above is reference material from the user's own files about this proje
     return [...this.projectBlocks(), { type: 'text', text: instructions + glossBlock(this.glossary) }];
   }
 
+  // Chế độ 'auto': Claude nếu có key và không đang trong thời gian tạm lánh Groq; Groq nếu không có key Claude
+  // hoặc đang trong thời gian tạm lánh (sau một lần Claude báo hết hạn mức/quá tải); không có key nào thì vẫn
+  // trả về 'anthropic' để lỗi báo ra đúng là thiếu key Anthropic (rõ ràng hơn lỗi chung chung).
+  pickProvider() {
+    if (this.provider !== 'auto') return this.provider;
+    if (this.client && Date.now() >= this.groqCooldownUntil) return 'anthropic';
+    if (this.groqKey) return 'groq';
+    return this.client ? 'anthropic' : this.groqKey ? 'groq' : 'anthropic';
+  }
+
   // Một cách gọi chung cho cả Claude (Anthropic) và Groq: trả về một "stream" có .on('text', cb),
   // .finalMessage() (Promise -> { usage, stop_reason }) và .abort(), bất kể provider nào.
-  streamChat({ model, translate, maxTokens, effort, system, user }) {
-    if (this.provider === 'groq') {
+  streamChat({ model, translate, maxTokens, effort, system, user, forceProvider }) {
+    const provider = forceProvider || this.pickProvider();
+    if (provider === 'groq') {
       return groqChatStream({ apiKey: this.groqKey, model: translate ? this.groqTranslateModel : this.groqModel, system, user, maxTokens });
     }
+    if (!this.client) throw new Error('Chưa nhập Anthropic API key (bấm ⚙️ Cài đặt). Không có key Claude? Chọn "Groq (miễn phí)" ở mục AI.');
     const params = this.baseParams(model);
     if (effort) params.output_config = { effort };
     return this.client.beta.messages.stream({ ...params, max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }] });
+  }
+
+  // true nếu lỗi kiểu "hết hạn mức / quá tải / giới hạn tốc độ" — đáng để ở chế độ auto thử Groq thay vì báo lỗi ngay
+  quotaLike(err) {
+    if (err instanceof Anthropic.RateLimitError) return true;
+    if (err instanceof Anthropic.APIError && (err.status === 429 || err.status === 529 || err.status >= 500)) return true;
+    return /rate.?limit|overloaded|quota|insufficient/i.test(err?.message || '');
   }
 
   addMyReply(text) {
@@ -263,7 +285,10 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
     }
   }
 
-  async translate(before, utterance, { onTranslation, onTranslationDone, onError }) {
+  async translate(before, utterance, handlers) {
+    const { onTranslation, onTranslationDone, onError } = handlers;
+    const provider = this.pickProvider();
+    let started = false;
     try {
       const stream = this.streamChat({
         model: this.translateModel,
@@ -271,12 +296,21 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
         maxTokens: 1000,
         system: this.translateSystem(),
         user: `Conversation so far (for context only):\n${before}\n\nClient's latest utterance to translate:\n${utterance}`,
+        forceProvider: provider,
       });
-      stream.on('text', (delta) => onTranslation(delta));
+      stream.on('text', (delta) => {
+        started = true;
+        onTranslation(delta);
+      });
       const msg = this.track(await stream.finalMessage());
       if (msg.stop_reason === 'refusal') onTranslation(' [AI từ chối dịch câu này]');
       onTranslationDone();
     } catch (err) {
+      // Claude hết hạn mức/quá tải, chưa trả chữ nào: âm thầm thử lại ngay bằng Groq, không báo lỗi cho người dùng
+      if (!started && provider === 'anthropic' && this.provider === 'auto' && this.groqKey && this.quotaLike(err)) {
+        this.groqCooldownUntil = Date.now() + 120000;
+        return this.translate(before, utterance, handlers);
+      }
       onError('Lỗi dịch: ' + describe(err));
       onTranslationDone();
     }
@@ -337,7 +371,10 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
     }
   }
 
-  async suggest(utterance, { onSuggestions, onError }, gen) {
+  async suggest(utterance, handlers, gen) {
+    const { onSuggestions, onError } = handlers;
+    const provider = this.pickProvider();
+    let started = false;
     try {
       const stream = this.streamChat({
         model: this.model,
@@ -346,10 +383,12 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
         effort: this.project?.docs ? 'medium' : 'low',
         system: this.system(suggestSystem(this.context, !!this.project)),
         user: `Conversation so far:\n${this.transcript()}\n\nThe client just said: "${utterance}"\nWrite the 3 reply options now.`,
+        forceProvider: provider,
       });
       let text = '';
       let shown = 0;
       stream.on('text', (delta) => {
+        started = true;
         text += delta;
         const done = parseLines(text, false);
         if (gen !== undefined && gen !== this.sugGen) return; // khách đã nói tiếp: bỏ gợi ý cũ
@@ -363,6 +402,10 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
       if (gen !== undefined && gen !== this.sugGen) return;
       onSuggestions(parseLines(text, true));
     } catch (err) {
+      if (!started && provider === 'anthropic' && this.provider === 'auto' && this.groqKey && this.quotaLike(err)) {
+        this.groqCooldownUntil = Date.now() + 120000;
+        return this.suggest(utterance, handlers, gen);
+      }
       onError('Lỗi gợi ý: ' + describe(err));
     }
   }

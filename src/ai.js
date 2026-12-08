@@ -68,7 +68,7 @@ class Assistant {
     this.groqCooldownUntil = 0; // ở chế độ auto: sau khi Claude hết hạn mức, tạm dùng Groq tới lúc này rồi mới thử lại Claude
     this.model = model || 'claude-opus-5-5';
     this.translateModel = translateModel || FAST_MODEL; // dịch dùng model nhanh để chữ tiếng Việt hiện ngay
-    this.pendingClient = []; // các đoạn khách vừa nói, chưa gợi ý
+    this.clientTurn = []; // mọi câu khách nói trong lượt hiện tại, gộp lại tới khi mình trả lời xong (không mất khi mới ngừng nói giữa chừng)
     this.sugTimer = null;
     this.sugGen = 0;
     this.liveGen = 0;
@@ -172,6 +172,7 @@ The block above is reference material from the user's own files about this proje
 
   addMyReply(text) {
     this.pushHistory('Me', text);
+    this.clientTurn = [];
   }
 
   pushHistory(who, text) {
@@ -206,13 +207,14 @@ The block above is reference material from the user's own files about this proje
     const before = this.transcript(TRANSLATE_CONTEXT);
     this.pushHistory('Client', utterance);
     this.translate(before, utterance, handlers);
-    this.pendingClient.push(utterance);
+    this.clientTurn.push(utterance);
+    if (this.clientTurn.length > 25) this.clientTurn.shift(); // khách nói rất dài không ngừng: tránh phình to vô hạn
     this.sugGen++;
     clearTimeout(this.sugTimer);
     this.sugTimer = setTimeout(() => {
-      const said = this.pendingClient.join(' ');
-      this.pendingClient = [];
-      this.suggest(said, handlers, this.sugGen);
+      // Gộp HẾT nội dung khách đã nói trong lượt này (không chỉ đoạn vừa rồi), để gợi ý đúng trọng tâm
+      // cả khi khách dừng giữa chừng để nghĩ rồi nói tiếp/hỏi tiếp — lượt chỉ coi là xong khi mình trả lời.
+      this.suggest(this.clientTurn.join(' '), handlers, this.sugGen);
     }, SUGGEST_DELAY_MS);
   }
 
@@ -220,7 +222,7 @@ The block above is reference material from the user's own files about this proje
     this.abortClientLive();
     clearTimeout(this.sugTimer);
     this.sugTimer = null;
-    this.pendingClient = [];
+    this.clientTurn = [];
   }
 
   translateSystem() {
@@ -364,7 +366,10 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
       const msg = this.track(await stream.finalMessage());
       if (msg.stop_reason === 'refusal') onDelta(' [AI từ chối dịch câu này]');
       english = english.trim();
-      if (english) this.pushHistory('Me', english);
+      if (english) {
+        this.pushHistory('Me', english);
+        this.clientTurn = []; // mình đã trả lời xong lượt này: lượt khách nói tiếp theo tính lại từ đầu
+      }
       onDone(english);
     } catch (err) {
       onError('Lỗi dịch câu của bạn: ' + describe(err));

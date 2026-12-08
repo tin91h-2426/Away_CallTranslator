@@ -598,6 +598,113 @@ window.api.on('summary:done', () => {
   if (!$('sumText').value.trim()) $('sumText').placeholder = 'Không tạo được biên bản, thử lại.';
 });
 $('btnSummary').onclick = openSummary;
+
+// Biên bản -> Word (.doc) / email
+function sumHtml() {
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const d = log[0]?.t || new Date();
+  const prof = profiles.find((p) => p.id === activeProfileId);
+  const body = esc($('sumText').value.trim())
+    .split('\n')
+    .map((l) => (/^[A-ZÀ-Ỹ][A-ZÀ-Ỹ0-9 ,/()\-–]{5,}$/.test(l.trim()) ? `<h3>${l.trim()}</h3>` : l.trim() ? `<p>${l}</p>` : ''))
+    .join('\n');
+  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Biên bản cuộc họp</title><style>body{font-family:Calibri,Arial;font-size:11pt}h2{font-size:16pt}h3{font-size:12pt;margin:14pt 0 4pt;color:#1f4e79}p{margin:2pt 0}</style></head><body><h2>Biên bản cuộc họp</h2><p>Ngày: ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}${prof ? ' – ' + esc(prof.name) : ''}</p>${body}<p><i>Soạn tự động từ bản ghi cuộc họp, cần kiểm lại tên, số liệu.</i></p></body></html>`;
+}
+function sumName(ext) {
+  const d = log[0]?.t || new Date();
+  const prof = profiles.find((p) => p.id === activeProfileId);
+  return `Bien-ban ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}${prof ? ' ' + prof.name : ''}.${ext}`;
+}
+$('sumWord').onclick = async () => {
+  if (!$('sumText').value.trim()) return;
+  try {
+    const f = await window.api.exportWord({ html: sumHtml(), name: sumName('doc') });
+    if (f) (showError('✓ Đã lưu biên bản Word: ' + f), setTimeout(hideError, 6000));
+  } catch (err) {
+    showError('Không lưu được: ' + cleanErr(err));
+  }
+};
+$('sumMail').onclick = async () => {
+  const t = $('sumText').value.trim();
+  if (!t) return;
+  try {
+    await navigator.clipboard.writeText(t);
+  } catch {}
+  const prof = profiles.find((p) => p.id === activeProfileId);
+  window.api.exportMail({ subject: 'Biên bản cuộc họp' + (prof ? ' – ' + prof.name : ''), body: t });
+  showError('Đã mở email mới. Nếu nội dung bị cắt, bấm Ctrl+V để dán bản đầy đủ (đã sao chép sẵn).');
+  setTimeout(hideError, 8000);
+};
+
+// Hỏi nhanh tài liệu dự án
+let askBusy = false;
+function askDocs() {
+  const q = $('askInput').value.trim();
+  if (!q || askBusy) return;
+  askBusy = true;
+  $('btnAsk').disabled = true;
+  $('askOut').textContent = '…';
+  $('askOut').classList.remove('hidden');
+  window.api.askDocs(q).catch((err) => {
+    askBusy = false;
+    $('btnAsk').disabled = false;
+    $('askOut').textContent = cleanErr(err);
+  });
+  let first = true;
+  askFirst = () => first && !(first = false);
+}
+let askFirst = () => false;
+window.api.on('ask:delta', (d) => {
+  if (askFirst()) $('askOut').textContent = '';
+  $('askOut').textContent += d;
+});
+window.api.on('ask:done', () => {
+  askBusy = false;
+  $('btnAsk').disabled = false;
+});
+$('btnAsk').onclick = askDocs;
+$('askInput').addEventListener('keydown', (e) => e.key === 'Enter' && askDocs());
+
+// Nghe lại 30 giây gần nhất của khách
+let replayCtx = null;
+$('btnReplay').onclick = async () => {
+  try {
+    const raw = await window.api.replay();
+    const pcm = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength - (raw.byteLength % 2)));
+    if (pcm.length < 16000) return showError('Chưa có âm thanh khách để nghe lại. Bấm Bắt đầu nghe trước.');
+    replayCtx = replayCtx || new AudioContext();
+    const buf = replayCtx.createBuffer(1, pcm.length, 16000);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+    const src = replayCtx.createBufferSource();
+    src.buffer = buf;
+    src.connect(replayCtx.destination);
+    src.start();
+    $('btnReplay').textContent = '⏹ Dừng';
+    $('btnReplay').onclick = stopReplay;
+    replaySrc = src;
+    src.onended = resetReplay;
+  } catch (err) {
+    showError('Không phát lại được: ' + cleanErr(err));
+  }
+};
+let replaySrc = null;
+const replayStart = $('btnReplay').onclick;
+function stopReplay() {
+  try {
+    replaySrc && replaySrc.stop();
+  } catch {}
+}
+function resetReplay() {
+  $('btnReplay').textContent = '🔁 30 giây';
+  $('btnReplay').onclick = replayStart;
+}
+
+// Lượng AI đã dùng trong phiên
+window.api.on('usage', (u) => {
+  const k = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n));
+  $('usage').textContent = `AI: ${k(u.input)} vào · ${k(u.output)} ra · ${u.calls} lần${u.cached ? ' · ' + k(u.cached) + ' đệm' : ''}`;
+});
 $('saveSum').onclick = openSummary;
 $('sumClose').onclick = () => $('sumModal').classList.add('hidden');
 $('sumCopy').onclick = async () => {

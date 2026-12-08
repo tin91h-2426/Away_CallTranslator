@@ -1,6 +1,6 @@
 // Tiến trình chính của Electron: tạo cửa sổ nổi, bắt âm thanh hệ thống,
 // nối Deepgram (giọng nói -> chữ) và Claude (dịch + gợi ý trả lời).
-const { app, BrowserWindow, ipcMain, session, desktopCapturer, systemPreferences, dialog, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, session, desktopCapturer, systemPreferences, dialog, globalShortcut, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -180,6 +180,8 @@ ipcMain.handle('session:start', async () => {
 
   stopSession();
   assistant = newAssistant(cfg);
+  recent = [];
+  recentBytes = 0;
   attachProject();
   liveClientOn = cfg.liveClient !== false;
 
@@ -215,8 +217,44 @@ ipcMain.handle('session:stop', () => {
   return true;
 });
 
+// Giữ 30 giây âm thanh khách gần nhất để nghe lại khi lỡ câu
+const REPLAY_BYTES = 30 * 16000 * 2;
+let recent = [];
+let recentBytes = 0;
 ipcMain.on('audio:chunk', (_e, buf) => {
-  if (dg) dg.sendAudio(Buffer.from(buf));
+  const b = Buffer.from(buf);
+  recent.push(b);
+  recentBytes += b.length;
+  while (recentBytes > REPLAY_BYTES && recent.length > 1) recentBytes -= recent.shift().length;
+  if (dg) dg.sendAudio(b);
+});
+ipcMain.handle('audio:replay', () => Buffer.concat(recent));
+
+// Hỏi nhanh tài liệu dự án
+ipcMain.handle('doc:ask', (_e, q) => {
+  ensureAssistant();
+  assistant.askDocs(String(q || ''), {
+    onDelta: (d) => send('ask:delta', d),
+    onDone: () => send('ask:done', true),
+    onError: (msg) => send('error', msg),
+  });
+  return true;
+});
+
+// Biên bản: lưu thành tệp Word (.doc, Word mở được) hoặc mở email mới
+ipcMain.handle('export:word', async (_e, { html, name }) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Lưu biên bản',
+    defaultPath: path.join(app.getPath('documents'), String(name || 'bien-ban.doc').replace(/[\\/:*?"<>|]+/g, '-')),
+    filters: [{ name: 'Word', extensions: ['doc'] }],
+  });
+  if (r.canceled || !r.filePath) return '';
+  fs.writeFileSync(r.filePath, '\ufeff' + String(html), 'utf8');
+  return r.filePath;
+});
+ipcMain.handle('export:mail', (_e, { subject, body }) => {
+  const url = 'mailto:?subject=' + encodeURIComponent(String(subject || '')) + '&body=' + encodeURIComponent(String(body || '').slice(0, 1500));
+  return shell.openExternal(url).then(() => true);
 });
 
 // ---------- "Tôi nói": bạn nói tiếng Việt -> câu tiếng Anh để đọc cho khách ----------
@@ -337,6 +375,7 @@ function newAssistant(cfg) {
     translateModel: cfg.translateModel,
     context: cfg.context,
     glossary: cfg.glossary,
+    onUsage: (u) => send('usage', u),
   });
 }
 

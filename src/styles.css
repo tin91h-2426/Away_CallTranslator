@@ -141,3 +141,8 @@ button.danger { color: #fca5a5; border-color: #7f1d1d; }
 .update button.primary { padding: 4px 10px; font-size: 12.5px; }
 #btnUpdate.has-update { position: relative; }
 #btnUpdate.has-update::after { content: ""; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+
+.ask { display: flex; gap: 6px; padding: 8px 12px 0; }
+.ask input { flex: 1; min-width: 0; }
+.ask-out { margin: 8px 12px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; white-space: pre-wrap; background: rgba(125,211,252,.06); }
+#usage { margin-left: 8px; }

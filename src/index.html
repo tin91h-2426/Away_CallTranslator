@@ -8,7 +8,7 @@
 </head>
 <body>
   <header>
-    <div class="status"><span id="dot" class="dot"></span><span id="statusText">Đang dừng</span></div>
+    <div class="status"><span id="dot" class="dot"></span><span id="statusText">Đang dừng</span><span id="usage" class="hint" title="Lượng AI đã dùng trong phiên này (token vào / ra, số lần gọi). Phần đã lưu đệm tính rẻ hơn."></span></div>
     <div class="actions">
       <button id="btnStart" class="primary">▶ Bắt đầu nghe</button>
       <button id="btnPin" class="icon" title="Ghim: luôn nổi trên các cửa sổ khác (mặc định tắt)">📌</button>
@@ -66,6 +66,11 @@
       <span>💡 Gợi ý trả lời</span>
       <span class="hint">bấm để copy</span>
     </div>
+    <div class="ask">
+      <input id="askInput" type="text" placeholder="Hỏi nhanh tài liệu dự án… (VD: W03 rộng bao nhiêu?)" />
+      <button id="btnAsk" title="Tra trong hồ sơ dự án đang chọn (ghi chú, tài liệu, email…)">Hỏi</button>
+    </div>
+    <div id="askOut" class="ask-out hidden"></div>
     <div class="suggestions">
       <div id="mine" class="hidden"></div>
       <div id="suggestions" class="sug-list">
@@ -78,6 +83,7 @@
   <footer>
     <input id="manualInput" type="text" placeholder="Gõ câu để dịch…" />
     <button id="btnManual" title="Coi như KHÁCH nói câu tiếng Anh này: dịch sang tiếng Việt + gợi ý trả lời">Khách nói</button>
+    <button id="btnReplay" title="Nghe lại 30 giây âm thanh khách vừa nói (khi lỡ câu)">🔁 30 giây</button>
     <button id="btnMine" class="mic" title="Bấm rồi nói tiếng Việt, bấm lại khi xong → ra câu tiếng Anh để đọc cho khách. Hoặc gõ tiếng Việt vào ô bên trái rồi bấm.">🎤 Tôi nói</button>
   </footer>
 
@@ -88,6 +94,8 @@
       <textarea id="sumText" rows="18" readonly placeholder="Đang tạo biên bản…"></textarea>
       <div class="modal-actions">
         <button id="sumCopy">Sao chép</button>
+        <button id="sumWord">Word</button>
+        <button id="sumMail">Email</button>
         <button id="sumSave">💾 Lưu file</button>
         <button id="sumClose" class="primary">Đóng</button>
       </div>

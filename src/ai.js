@@ -49,7 +49,9 @@ ${
 }
 
 class Assistant {
-  constructor({ apiKey, model, translateModel, context, glossary }) {
+  constructor({ apiKey, model, translateModel, context, glossary, onUsage }) {
+    this.onUsage = onUsage;
+    this.usage = { calls: 0, input: 0, output: 0, cached: 0 };
     this.client = new Anthropic({ apiKey });
     this.model = model || 'claude-opus-5-5';
     this.translateModel = translateModel || FAST_MODEL; // dịch dùng model nhanh để chữ tiếng Việt hiện ngay
@@ -64,6 +66,43 @@ class Assistant {
     this.clientLiveStream = null;
     this.history = []; // { who: 'Client' | 'Me', text }
     this.project = null; // { name, notes, docs }
+  }
+
+  // Cộng dồn lượng token đã dùng trong phiên để hiện cho người dùng
+  track(msg) {
+    const u = msg && msg.usage;
+    if (!u) return msg;
+    this.usage.calls++;
+    this.usage.input += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+    this.usage.cached += u.cache_read_input_tokens || 0;
+    this.usage.output += u.output_tokens || 0;
+    try {
+      this.onUsage && this.onUsage({ ...this.usage });
+    } catch {}
+    return msg;
+  }
+
+  // Hỏi nhanh tài liệu dự án (không cần chờ khách hỏi)
+  async askDocs(question, { onDelta, onDone, onError }) {
+    try {
+      const stream = this.client.beta.messages.stream({
+        ...this.baseParams(),
+        ...(this.project?.docs ? { output_config: { effort: 'medium' } } : {}),
+        max_tokens: 2000,
+        system: this.system(`You answer quick questions from a Vietnamese professional during a live call, using the project information above (notes, documents, emails, schedules).
+${this.context ? `About the user: ${this.context}\n` : ''}- Answer in Vietnamese, short and direct (1-4 lines); give the exact figure/mark/date, and quote the English wording when it helps.
+- End with the source file name(s) in brackets, e.g. [window-schedule.xlsx].
+- If the documents do not contain the answer, say so plainly. Do not guess.
+- Output plain text, no markdown symbols.`),
+        messages: [{ role: 'user', content: `Conversation so far (for context):\n${this.transcript(10)}\n\nQuestion: ${question}` }],
+      });
+      stream.on('text', (d) => onDelta(d));
+      this.track(await stream.finalMessage());
+      onDone();
+    } catch (err) {
+      onError('Lỗi hỏi tài liệu: ' + describe(err));
+      onDone();
+    }
   }
 
   // Hồ sơ dự án / khách hàng đang chọn (ghi chú + nội dung tài liệu trên máy)
@@ -171,7 +210,7 @@ The block above is reference material from the user's own files about this proje
       vi += delta;
       onText(vi);
     });
-    stream.finalMessage().catch(() => {});
+    stream.finalMessage().then((m) => this.track(m)).catch(() => {});
   }
 
   abortClientLive() {
@@ -200,7 +239,7 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
         messages: [{ role: 'user', content: `Transcript:\n${logText.slice(0, 60000)}\n\nWrite the meeting minutes now.` }],
       });
       stream.on('text', (d) => onDelta(d));
-      await stream.finalMessage();
+      this.track(await stream.finalMessage());
       onDone();
     } catch (err) {
       onError('Lỗi tạo biên bản: ' + describe(err));
@@ -222,7 +261,7 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
         ],
       });
       stream.on('text', (delta) => onTranslation(delta));
-      const msg = await stream.finalMessage();
+      const msg = this.track(await stream.finalMessage());
       if (msg.stop_reason === 'refusal') onTranslation(' [AI từ chối dịch câu này]');
       onTranslationDone();
     } catch (err) {
@@ -253,7 +292,7 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
       en += delta;
       onText(en);
     });
-    stream.finalMessage().catch(() => {});
+    stream.finalMessage().then((m) => this.track(m)).catch(() => {});
   }
 
   abortLive() {
@@ -283,7 +322,7 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
         english += delta;
         onDelta(delta);
       });
-      const msg = await stream.finalMessage();
+      const msg = this.track(await stream.finalMessage());
       if (msg.stop_reason === 'refusal') onDelta(' [AI từ chối dịch câu này]');
       english = english.trim();
       if (english) this.pushHistory('Me', english);
@@ -320,7 +359,7 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
           onSuggestions(done);
         }
       });
-      const msg = await stream.finalMessage();
+      const msg = this.track(await stream.finalMessage());
       if (msg.stop_reason === 'refusal') return;
       if (gen !== undefined && gen !== this.sugGen) return;
       onSuggestions(parseLines(text, true));

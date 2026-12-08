@@ -45,8 +45,9 @@ ${
 `
     : `- Do not invent facts, dates or numbers the user did not give; use placeholders like [date] instead.
 `
-}- Vary them: e.g. one that answers directly, one that asks a clarifying question, one that proposes a next step.
-- Spoken style, clear and simple English, 1-3 sentences each, complete enough to say as-is.
+}- Order matters: the FIRST line must be the shortest, most direct reply — straight to the point, one short sentence (max ~8 words), something the user can say immediately without thinking, no hedging or extra clauses. The 2nd and 3rd lines can be longer and more complete (clarifying question, next step, more detail), 1-3 sentences each.
+- Vary them: e.g. the short direct answer first, then one that asks a clarifying question, one that proposes a next step.
+- Spoken style, clear and simple English, complete enough to say as-is.
 - Output exactly 3 lines, no numbering, no extra text. Each line: English reply ||| short Vietnamese meaning ||| source file name the facts came from (leave empty if none)`;
 }
 

@@ -763,6 +763,7 @@ $('updateClose').onclick = () => {
     if (!running) loadSources();
   });
   const s = await window.api.getSettings();
+  $('btnPin').classList.toggle('active', !!s.pinned);
   profiles = s.profiles || [];
   activeProfileId = s.activeProfile || '';
   renderProfileSelect();

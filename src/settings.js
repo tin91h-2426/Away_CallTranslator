@@ -8,6 +8,7 @@ const DEFAULTS = {
   deepgramKey: '',
   anthropicKey: '',
   model: 'claude-opus-5-5',
+  pinned: false, // ghim luôn nổi trên cùng: mặc định tắt, cửa sổ hoạt động như app bình thường
   translateModel: 'claude-haiku-5-5', // dịch câu khách nói: model nhanh
   sttLanguage: 'en',
   sttEngine: 'local', // 'local' = chạy trên máy (miễn phí) | 'deepgram' = dịch vụ online

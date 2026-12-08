@@ -74,7 +74,7 @@ function createWindow() {
     height: 720,
     minWidth: 360,
     minHeight: 420,
-    alwaysOnTop: true,
+    alwaysOnTop: !!settings.getFull().pinned,
     title: 'Call Translator',
     backgroundColor: '#0f172a',
     autoHideMenuBar: true,
@@ -84,9 +84,8 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
-  // Luôn nổi trên cả cửa sổ Teams toàn màn hình
-  win.setAlwaysOnTop(true, 'floating');
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  // Chỉ khi người dùng bấm ghim 📌 thì cửa sổ mới luôn nổi; mặc định là cửa sổ thường (bấm biểu tượng ở thanh taskbar thì lên trước, chọn app khác thì app đó lên trước)
+  if (settings.getFull().pinned) win.setAlwaysOnTop(true, 'floating');
   win.loadFile(path.join(__dirname, 'index.html'));
 }
 
@@ -154,6 +153,7 @@ ipcMain.handle('app:platform', () => process.platform);
 
 ipcMain.handle('window:pin', (_e, pinned) => {
   win.setAlwaysOnTop(!!pinned, 'floating');
+  settings.save({ pinned: !!pinned });
   return win.isAlwaysOnTop();
 });
 

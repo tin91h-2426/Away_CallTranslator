@@ -62,6 +62,12 @@ Các máy đã cài tự cập nhật khi mở app.
 - Repo (và `npm start` chạy từ mã nguồn) luôn giữ mã rõ ràng; chỉ bản cài từ CI mới bị mã hoá. Đã thử obfuscate rồi chạy lại toàn bộ (worker nhận giọng, `settings.js`, `ai.js`, cửa sổ renderer và cửa sổ Câu hay dùng qua Electron thật) — chạy đúng. Build thật trên Windows (asar + worker_threads cùng lúc) thì chưa thử được ở máy này.
 - `models/` (các file `.onnx` lớn) nằm ở `extraResources`, không vào `asar`, không bị đụng tới: không có mã để mà mã hoá, và việc giữ ngoài archive giúp app đọc nhanh hơn.
 
+## Bản quyền
+- 30 ngày dùng thử tính từ `localStorage['ct.t0']` (đặt lần đầu mở app); hết hạn mà chưa có khoá thì nút "▶ Bắt đầu nghe" (`toggle()` trong `renderer.js`) bị chặn, tự mở Cài đặt và báo lỗi — không giới hạn gì khác (vẫn xem/sửa Cài đặt, Câu hay dùng… bình thường).
+- Khoá dạng `CT1-<payload>.<chữ ký>`, ký ECDSA P-256 ngoại tuyến (y hệt cách của BSTpdf); `LIC_PUB` trong `renderer.js` là nửa công khai. Nửa bí mật (`calltranslator-private-key.json`) do chủ dự án giữ, không bao giờ đưa vào repo. Tạo khoá bằng `tools/keygen.html` (không nằm trong bản cài, không đưa vào `tools/obf.js`).
+- UI: mục "Bản quyền" trong Cài đặt (`#licStatus`, `#licKey`, `#licActivate`/`#licRemove` trong `index.html`; `licLoad()`/`licFree()`/`renderLicStatus()` trong `renderer.js`) — dán khoá, bấm Kích hoạt; trạng thái lưu ở `localStorage['ct.lic']`.
+- Khác BSTpdf: Call Translator không có bản web (chỉ chạy qua Electron), nên không cần phân biệt `DESK`/web — luôn áp dụng.
+
 ## Lưu ý
 - Bộ cài NSIS per-user, không cần admin. Build chỉ chạy được trên Windows (CI), Linux chỉ thử được `--win zip`.
 - Repo công khai: không đưa tên khách hàng, dự án thật, đường dẫn máy người dùng vào mã, ảnh chụp hay commit.

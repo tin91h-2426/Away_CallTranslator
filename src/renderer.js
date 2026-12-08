@@ -105,6 +105,95 @@ function stopAudio() {
   $('meterBar').style.width = '0';
 }
 
+// ---------- Bản quyền: 30 ngày dùng thử, sau đó cần khoá để Bắt đầu nghe ----------
+// Khoá ký ECDSA P-256 ngoại tuyến, định dạng CT1-<payload>.<chữ ký>; nửa bí mật do chủ app giữ
+// (calltranslator-private-key.json, không có trong repo), tạo khoá bằng tools/keygen.html.
+const TRIAL_DAYS = 30;
+const LIC_PUB = {
+  key_ops: ['verify'],
+  ext: true,
+  kty: 'EC',
+  x: 'VSLDk60thdw3D5d1s6MKcp8AfLSWd10rkS1DtQU_NAM',
+  y: 'TyeGOB2l02ZOnKpWTOCIOThcl0uEm8QmfxYZ-syoQoY',
+  crv: 'P-256',
+};
+const LIC = { who: null, exp: null, ok: false, left: TRIAL_DAYS, id: null };
+const licB64d = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+async function licReadKey(k) {
+  try {
+    k = String(k || '').replace(/\s+/g, '');
+    if (k.slice(0, 4) !== 'CT1-') return null;
+    const [pl, sg] = k.slice(4).split('.');
+    const data = licB64d(pl);
+    const key = await crypto.subtle.importKey('jwk', LIC_PUB, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    if (!(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, licB64d(sg), data))) return null;
+    const o = JSON.parse(new TextDecoder().decode(data));
+    return o && typeof o.n === 'string' ? o : null;
+  } catch {
+    return null;
+  }
+}
+const licDayNow = () => {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+};
+async function licLoad() {
+  let k = null;
+  let t0 = 0;
+  try {
+    k = localStorage.getItem('ct.lic');
+    t0 = +localStorage.getItem('ct.t0');
+    if (!t0) {
+      t0 = Date.now();
+      localStorage.setItem('ct.t0', t0);
+    }
+  } catch {
+    t0 = Date.now();
+  }
+  const o = await licReadKey(k);
+  LIC.who = o ? o.n : null;
+  LIC.exp = o ? o.e || null : null;
+  LIC.id = o ? o.i || null : null;
+  LIC.ok = !!o && (!o.e || o.e >= licDayNow());
+  LIC.left = Math.max(0, TRIAL_DAYS - Math.floor(Math.abs(Date.now() - t0) / 864e5));
+  return LIC;
+}
+const licFree = () => LIC.ok || LIC.left > 0;
+const licVnDate = (d) => (d ? d.split('-').reverse().join('/') : '');
+function renderLicStatus() {
+  const st = $('licStatus');
+  $('licRemove').hidden = !LIC.who;
+  st.textContent = LIC.ok
+    ? 'Đã kích hoạt. Cấp cho: ' + LIC.who + (LIC.id ? ' (số ' + LIC.id + ')' : '') + '. ' + (LIC.exp ? 'Hạn dùng đến ' + licVnDate(LIC.exp) + '.' : 'Không giới hạn thời gian.')
+    : LIC.who
+      ? 'Khoá cấp cho ' + LIC.who + ' đã hết hạn ngày ' + licVnDate(LIC.exp) + '. Cần khoá mới để dùng tiếp.'
+      : LIC.left
+        ? 'Bản dùng thử: còn ' + LIC.left + ' ngày.'
+        : 'Đã hết ' + TRIAL_DAYS + ' ngày dùng thử. Nhập khoá bản quyền để dùng tiếp.';
+}
+$('licActivate').onclick = async () => {
+  const k = $('licKey').value.trim();
+  if (!k) return;
+  const o = await licReadKey(k);
+  if (!o) {
+    showError('Khoá không hợp lệ. Hãy dán lại đầy đủ cả dòng khoá.');
+    return;
+  }
+  try {
+    localStorage.setItem('ct.lic', k.replace(/\s+/g, ''));
+  } catch {}
+  await licLoad();
+  renderLicStatus();
+  $('licKey').value = '';
+};
+$('licRemove').onclick = async () => {
+  try {
+    localStorage.removeItem('ct.lic');
+  } catch {}
+  await licLoad();
+  renderLicStatus();
+};
+
 // ---------- Bắt đầu / dừng ----------
 
 async function toggle() {
@@ -116,6 +205,12 @@ async function toggle() {
     setRunningUI(false);
     if (log.length) showSaveBar();
     offerUpdate();
+    return;
+  }
+  await licLoad();
+  if (!licFree()) {
+    showError('Đã hết ' + TRIAL_DAYS + ' ngày dùng thử. Mở ⚙️ Cài đặt để nhập khoá bản quyền.');
+    openSettings();
     return;
   }
   $('saveBar').classList.add('hidden');
@@ -270,6 +365,9 @@ async function openSettings() {
   $('setGlossary').value = s.glossary || '';
   $('setLiveClient').checked = s.liveClient !== false;
   $('setGpu').checked = s.useGpu !== false;
+  $('licKey').value = '';
+  await licLoad();
+  renderLicStatus();
   $('settingsModal').classList.remove('hidden');
 }
 

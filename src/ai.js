@@ -1,11 +1,13 @@
 // Gọi Claude: (1) dịch câu khách vừa nói sang tiếng Việt, (2) gợi ý câu trả lời tiếng Anh.
 // Hai yêu cầu chạy song song và đều streaming để chữ hiện ra càng sớm càng tốt.
 const Anthropic = require('@anthropic-ai/sdk');
+const { groqChatStream } = require('./groq-chat');
 
 const MAX_HISTORY = 30; // số lượt hội thoại giữ lại làm ngữ cảnh
 const TRANSLATE_CONTEXT = 6; // dịch chỉ cần vài câu trước làm ngữ cảnh: ngắn thì model trả lời nhanh
 const SUGGEST_DELAY_MS = 1400; // khách ngừng nói chừng này thì mới gợi ý (mỗi đoạn ngắn không gợi ý riêng)
 const FAST_MODEL = 'claude-haiku-5-5';
+const GROQ_MODEL = 'openai/gpt-oss-120b'; // xác nhận có thật trên Groq (free tier); đổi được trong Cài đặt nếu Groq đổi tên/bỏ model này
 
 const TRANSLATE_SYSTEM = `You are a real-time interpreter for a Vietnamese professional on a business call with an English-speaking client.
 Translate the client's latest utterance into natural, accurate Vietnamese.
@@ -49,10 +51,17 @@ ${
 }
 
 class Assistant {
-  constructor({ apiKey, model, translateModel, context, glossary, onUsage }) {
+  constructor({ apiKey, provider, groqKey, groqModel, groqTranslateModel, model, translateModel, context, glossary, onUsage }) {
     this.onUsage = onUsage;
     this.usage = { calls: 0, input: 0, output: 0, cached: 0 };
-    this.client = new Anthropic({ apiKey });
+    // provider 'groq': dùng Groq (chung key với bộ nhận giọng Groq) thay cho Claude khi không có key Anthropic.
+    // Không hỗ trợ đánh dấu cache (cache_control) hay fallback phía server như Anthropic: hệ thống dự án vẫn gửi
+    // kèm mỗi lần gọi, chỉ không được giá rẻ hơn cho các lần sau.
+    this.provider = provider === 'groq' ? 'groq' : 'anthropic';
+    this.groqKey = groqKey || '';
+    this.groqModel = groqModel || GROQ_MODEL;
+    this.groqTranslateModel = groqTranslateModel || GROQ_MODEL;
+    this.client = this.provider === 'anthropic' ? new Anthropic({ apiKey }) : null;
     this.model = model || 'claude-opus-5-5';
     this.translateModel = translateModel || FAST_MODEL; // dịch dùng model nhanh để chữ tiếng Việt hiện ngay
     this.pendingClient = []; // các đoạn khách vừa nói, chưa gợi ý
@@ -85,16 +94,16 @@ class Assistant {
   // Hỏi nhanh tài liệu dự án (không cần chờ khách hỏi)
   async askDocs(question, { onDelta, onDone, onError }) {
     try {
-      const stream = this.client.beta.messages.stream({
-        ...this.baseParams(),
-        ...(this.project?.docs ? { output_config: { effort: 'medium' } } : {}),
-        max_tokens: 2000,
+      const stream = this.streamChat({
+        model: this.model,
+        maxTokens: 2000,
+        effort: this.project?.docs ? 'medium' : 'low',
         system: this.system(`You answer quick questions from a Vietnamese professional during a live call, using the project information above (notes, documents, emails, schedules).
 ${this.context ? `About the user: ${this.context}\n` : ''}- Answer in Vietnamese, short and direct (1-4 lines); give the exact figure/mark/date, and quote the English wording when it helps.
 - End with the source file name(s) in brackets, e.g. [window-schedule.xlsx].
 - If the documents do not contain the answer, say so plainly. Do not guess.
 - Output plain text, no markdown symbols.`),
-        messages: [{ role: 'user', content: `Conversation so far (for context):\n${this.transcript(10)}\n\nQuestion: ${question}` }],
+        user: `Conversation so far (for context):\n${this.transcript(10)}\n\nQuestion: ${question}`,
       });
       stream.on('text', (d) => onDelta(d));
       this.track(await stream.finalMessage());
@@ -125,6 +134,17 @@ The block above is reference material from the user's own files about this proje
 
   system(instructions) {
     return [...this.projectBlocks(), { type: 'text', text: instructions + glossBlock(this.glossary) }];
+  }
+
+  // Một cách gọi chung cho cả Claude (Anthropic) và Groq: trả về một "stream" có .on('text', cb),
+  // .finalMessage() (Promise -> { usage, stop_reason }) và .abort(), bất kể provider nào.
+  streamChat({ model, translate, maxTokens, effort, system, user }) {
+    if (this.provider === 'groq') {
+      return groqChatStream({ apiKey: this.groqKey, model: translate ? this.groqTranslateModel : this.groqModel, system, user, maxTokens });
+    }
+    const params = this.baseParams(model);
+    if (effort) params.output_config = { effort };
+    return this.client.beta.messages.stream({ ...params, max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }] });
   }
 
   addMyReply(text) {
@@ -192,16 +212,12 @@ The block above is reference material from the user's own files about this proje
   translateClientLive(text, onText) {
     this.abortClientLive();
     const gen = ++this.clientLiveGen;
-    const stream = this.client.beta.messages.stream({
-      ...this.baseParams(this.translateModel),
-      max_tokens: 500,
+    const stream = this.streamChat({
+      model: this.translateModel,
+      translate: true,
+      maxTokens: 500,
       system: this.translateSystem(),
-      messages: [
-        {
-          role: 'user',
-          content: `Conversation so far (for context only):\n${this.transcript(TRANSLATE_CONTEXT)}\n\nClient's utterance so far (still being spoken, may be cut off mid-sentence; translate what is there, do not guess the rest):\n${text}`,
-        },
-      ],
+      user: `Conversation so far (for context only):\n${this.transcript(TRANSLATE_CONTEXT)}\n\nClient's utterance so far (still being spoken, may be cut off mid-sentence; translate what is there, do not guess the rest):\n${text}`,
     });
     this.clientLiveStream = stream;
     let vi = '';
@@ -224,9 +240,9 @@ The block above is reference material from the user's own files about this proje
   // Biên bản cuộc họp từ bản ghi
   async summarize(logText, { onDelta, onDone, onError }) {
     try {
-      const stream = this.client.beta.messages.stream({
-        ...this.baseParams(),
-        max_tokens: 6000,
+      const stream = this.streamChat({
+        model: this.model,
+        maxTokens: 6000,
         system: this.system(`You write meeting minutes for a Vietnamese professional from the transcript of a call with an English-speaking client.
 The transcript is automatic speech recognition plus machine translation, so names, numbers and terms may be wrong: flag anything doubtful instead of stating it as fact.
 Write in Vietnamese (keep English technical terms, names and numbers as spoken). Use exactly these sections, in plain text with "-" bullets, no markdown symbols like ** or #:
@@ -236,7 +252,7 @@ VIỆC CẦN LÀM (mỗi dòng: việc – ai làm – hạn nếu có)
 CÂU HỎI CÒN TREO / CẦN XÁC NHẬN
 SỐ LIỆU, TÊN, THUẬT NGỮ CẦN KIỂM LẠI
 Skip a section's bullets with "- (không có)" when there is nothing. Do not invent anything that is not in the transcript.`),
-        messages: [{ role: 'user', content: `Transcript:\n${logText.slice(0, 60000)}\n\nWrite the meeting minutes now.` }],
+        user: `Transcript:\n${logText.slice(0, 60000)}\n\nWrite the meeting minutes now.`,
       });
       stream.on('text', (d) => onDelta(d));
       this.track(await stream.finalMessage());
@@ -249,16 +265,12 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
 
   async translate(before, utterance, { onTranslation, onTranslationDone, onError }) {
     try {
-      const stream = this.client.beta.messages.stream({
-        ...this.baseParams(this.translateModel),
-        max_tokens: 1000,
+      const stream = this.streamChat({
+        model: this.translateModel,
+        translate: true,
+        maxTokens: 1000,
         system: this.translateSystem(),
-        messages: [
-          {
-            role: 'user',
-            content: `Conversation so far (for context only):\n${before}\n\nClient's latest utterance to translate:\n${utterance}`,
-          },
-        ],
+        user: `Conversation so far (for context only):\n${before}\n\nClient's latest utterance to translate:\n${utterance}`,
       });
       stream.on('text', (delta) => onTranslation(delta));
       const msg = this.track(await stream.finalMessage());
@@ -274,16 +286,12 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
   translateLive(vietnamese, onText) {
     this.abortLive();
     const gen = ++this.liveGen;
-    const stream = this.client.beta.messages.stream({
-      ...this.baseParams(this.translateModel),
-      max_tokens: 600,
+    const stream = this.streamChat({
+      model: this.translateModel,
+      translate: true,
+      maxTokens: 600,
       system: this.system(mineSystem(this.context)),
-      messages: [
-        {
-          role: 'user',
-          content: `Conversation so far (for context only):\n${this.transcript(TRANSLATE_CONTEXT)}\n\nWhat I want to say (Vietnamese, still being spoken, may be unfinished):\n${vietnamese}`,
-        },
-      ],
+      user: `Conversation so far (for context only):\n${this.transcript(TRANSLATE_CONTEXT)}\n\nWhat I want to say (Vietnamese, still being spoken, may be unfinished):\n${vietnamese}`,
     });
     this.liveStream = stream;
     let en = '';
@@ -307,16 +315,12 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
   async translateMine(vietnamese, { onDelta, onDone, onError }) {
     let english = '';
     try {
-      const stream = this.client.beta.messages.stream({
-        ...this.baseParams(this.translateModel),
-        max_tokens: 4000,
+      const stream = this.streamChat({
+        model: this.translateModel,
+        translate: true,
+        maxTokens: 4000,
         system: this.system(mineSystem(this.context)),
-        messages: [
-          {
-            role: 'user',
-            content: `Conversation so far (for context only):\n${this.transcript()}\n\nWhat I want to say (Vietnamese):\n${vietnamese}`,
-          },
-        ],
+        user: `Conversation so far (for context only):\n${this.transcript()}\n\nWhat I want to say (Vietnamese):\n${vietnamese}`,
       });
       stream.on('text', (delta) => {
         english += delta;
@@ -335,18 +339,13 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
 
   async suggest(utterance, { onSuggestions, onError }, gen) {
     try {
-      const stream = this.client.beta.messages.stream({
-        ...this.baseParams(),
+      const stream = this.streamChat({
+        model: this.model,
+        maxTokens: 6000,
         // có tài liệu dự án thì cho AI suy nghĩ kỹ hơn một chút để tra cứu
-        ...(this.project?.docs ? { output_config: { effort: 'medium' } } : {}),
-        max_tokens: 6000,
+        effort: this.project?.docs ? 'medium' : 'low',
         system: this.system(suggestSystem(this.context, !!this.project)),
-        messages: [
-          {
-            role: 'user',
-            content: `Conversation so far:\n${this.transcript()}\n\nThe client just said: "${utterance}"\nWrite the 3 reply options now.`,
-          },
-        ],
+        user: `Conversation so far:\n${this.transcript()}\n\nThe client just said: "${utterance}"\nWrite the 3 reply options now.`,
       });
       let text = '';
       let shown = 0;
@@ -394,3 +393,5 @@ function describe(err) {
 }
 
 module.exports = { Assistant, parseLines };
+
+module.exports.GROQ_MODEL = GROQ_MODEL;

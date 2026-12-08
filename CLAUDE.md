@@ -43,6 +43,15 @@ App Electron chạy cạnh cuộc gọi MS Teams (người dùng Việt, khách 
 4. Theo dõi tới khi xong, kiểm tra release có `CallTranslator-Setup-<version>.exe`, `.blockmap`, `latest.yml`.
 Các máy đã cài tự cập nhật khi mở app.
 
+## Dùng Groq thay Claude (không có key Anthropic)
+- `settings.aiProvider` (`'anthropic'` mặc định | `'groq'`). Khi `'groq'`, `Assistant` (`ai.js`) không tạo `Anthropic` client; mọi lời gọi AI (`translate`, `translateClientLive`, `translateLive`, `translateMine`, `suggest`, `summarize`, `askDocs`) đi qua `streamChat()` — một lớp chung trả về cùng hình dạng (`.on('text',cb)`, `.finalMessage()`, `.abort()`) cho cả hai nhà cung cấp, để phần logic của từng hàm (lịch sử hội thoại, parse gợi ý, theo dõi lượng dùng…) không đổi.
+- `src/groq-chat.js` (`groqChatStream`): gọi API tương thích OpenAI của Groq (`/openai/v1/chat/completions`, `stream:true`), tự phân tích SSE (`data: {...}`), gom `usage` (`stream_options.include_usage`), dịch lỗi HTTP (401/403/404/429) sang tiếng Việt. Dùng CHUNG key Groq đã nhập cho bộ nhận giọng (`settings.groqKey`) — không cần lấy thêm key nào khác.
+- Model Groq: `settings.groqModel`/`groqTranslateModel`, mặc định `openai/gpt-oss-120b` (đã xác nhận có thật trên tài khoản Groq của người dùng qua ví dụ curl họ gửi); là ô nhập tự do trong Cài đặt (không phải danh sách cứng) để người dùng tự đổi nếu Groq đổi/bỏ model, xem danh sách hiện tại ở console.groq.com/docs/models.
+- Groq KHÔNG hỗ trợ đánh dấu cache (`cache_control`) hay fallback phía server như Anthropic: vẫn gửi đủ ngữ cảnh dự án mỗi lần gọi, chỉ không được giá rẻ hơn cho các lần sau; và không phân biệt `effort` (tham số bị bỏ qua phía Groq).
+- Giao diện: mục "AI dịch / gợi ý trả lời" trong Cài đặt (`#setAiProvider`) chuyển giữa khối Anthropic (`#anBox`) và khối Groq (`#aiGroqBox`, dùng chung ô `groqKeySet`/model riêng). `main.js` `needAiKey(cfg)` kiểm tra đúng key theo provider trước khi bắt đầu nghe hoặc dùng các tính năng cần AI (hỏi tài liệu, biên bản…).
+- `tools/obf.js`: đã thêm `groq-chat.js` vào danh sách mã hoá (`NODE_FILES`) và `reservedStrings`. Đã thử lại: obfuscate xong, parse đúng, gọi Groq (giả lập) vẫn ra đúng kết quả.
+- Chưa thử với key Groq thật hay tài khoản Groq thật (chỉ thử bằng `fetch` giả lập đúng khuôn dạng SSE của Groq).
+
 ## Chống xem / dịch ngược mã nguồn
 - Bộ cài đóng gói bằng `asar` (`build.asar: true` trong `package.json`): mã nguồn nằm trong một file lưu trữ, không còn là các file rời để mở trực tiếp.
 - `tools/obf.js` (chạy ở bước build của CI, sau `npm ci`, trước `electron-builder`, KHÔNG BAO GIỜ commit kết quả) mã hoá (obfuscate bằng `javascript-obfuscator`) từng file trong `src/*.js` ngay tại chỗ: đổi tên biến, mã hoá chuỗi, làm rối code. Tên file module (`main.js`, `stt-engine.js`…) được giữ nguyên dạng chuỗi (`reservedStrings`) để `require()` động (`engine-host.js`/`stt-worker.js` nạp `stt-engine.js` bằng `path.join`) và `audioWorklet.addModule('audio-worklet.js')` vẫn tìm đúng file.

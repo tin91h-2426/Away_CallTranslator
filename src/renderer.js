@@ -226,6 +226,13 @@ async function openSettings() {
   $('gqSet').textContent = s.groqKeySet ? '✓ đã lưu' : '';
   $('groqBox').classList.toggle('hidden', !['groq', 'auto'].includes(s.sttEngine));
   $('anSet').textContent = s.anthropicKeySet ? '✓ đã lưu' : '';
+  $('setAiProvider').value = s.aiProvider || 'anthropic';
+  $('anBox').classList.toggle('hidden', (s.aiProvider || 'anthropic') !== 'anthropic');
+  $('aiGroqBox').classList.toggle('hidden', s.aiProvider !== 'groq');
+  $('setGroqAi').value = '';
+  $('gqSet2').textContent = s.groqKeySet ? '✓ đã lưu' : '';
+  $('setGroqModel').value = s.groqModel || 'openai/gpt-oss-120b';
+  $('setGroqTranslateModel').value = s.groqTranslateModel || 'openai/gpt-oss-120b';
   $('setModel').value = s.model;
   $('setTranslateModel').value = s.translateModel || 'claude-haiku-5-5';
   $('setLang').value = s.sttLanguage;
@@ -241,8 +248,11 @@ async function openSettings() {
 async function saveSettings() {
   await window.api.saveSettings({
     deepgramKey: $('setDeepgram').value,
-    groqKey: $('setGroq').value,
+    groqKey: $('setGroqAi').value || $('setGroq').value,
     anthropicKey: $('setAnthropic').value,
+    aiProvider: $('setAiProvider').value,
+    groqModel: $('setGroqModel').value.trim(),
+    groqTranslateModel: $('setGroqTranslateModel').value.trim(),
     model: $('setModel').value,
     translateModel: $('setTranslateModel').value,
     sttLanguage: $('setLang').value,
@@ -331,6 +341,10 @@ $('btnSave').onclick = saveSettings;
 $('setEngine').onchange = () => {
   $('dgBox').classList.toggle('hidden', $('setEngine').value !== 'deepgram');
   $('groqBox').classList.toggle('hidden', !['groq', 'auto'].includes($('setEngine').value));
+};
+$('setAiProvider').onchange = () => {
+  $('anBox').classList.toggle('hidden', $('setAiProvider').value !== 'anthropic');
+  $('aiGroqBox').classList.toggle('hidden', $('setAiProvider').value !== 'groq');
 };
 $('btnClear').onclick = () => {
   if (log.length && !exported && !confirm('Cuộc họp này chưa được lưu. Xoá luôn nội dung?')) return;
@@ -1048,5 +1062,6 @@ $('updateClose').onclick = () => {
   const ks = await window.api.projectStatus();
   if (ks.profileId === activeProfileId) kStats = ks.stats;
   renderKStatus();
-  if (!s.anthropicKeySet || (s.sttEngine === 'deepgram' && !s.deepgramKeySet)) openSettings();
+  const needAi = (s.aiProvider === 'groq' ? !s.groqKeySet : !s.anthropicKeySet) || (s.sttEngine === 'deepgram' && !s.deepgramKeySet);
+  if (needAi) openSettings();
 })();

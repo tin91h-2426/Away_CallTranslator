@@ -8,6 +8,9 @@ const DEFAULTS = {
   deepgramKey: '',
   groqKey: '',
   anthropicKey: '',
+  aiProvider: 'anthropic', // 'anthropic' (Claude, cần key Anthropic) | 'groq' (miễn phí, dùng chung key Groq)
+  groqModel: 'openai/gpt-oss-120b', // model Groq cho gợi ý trả lời / biên bản / hỏi tài liệu
+  groqTranslateModel: 'openai/gpt-oss-120b', // model Groq cho dịch nhanh
   model: 'claude-opus-5-5',
   pinned: false, // ghim luôn nổi trên cùng: mặc định tắt, cửa sổ hoạt động như app bình thường
   translateModel: 'claude-haiku-5-5', // dịch câu khách nói: model nhanh

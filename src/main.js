@@ -203,7 +203,7 @@ ipcMain.handle('mic:permission', async () => {
 
 ipcMain.handle('session:start', async () => {
   const cfg = settings.getFull();
-  if (!cfg.anthropicKey) throw new Error('Chưa nhập Anthropic API key (bấm ⚙️ Cài đặt).');
+  needAiKey(cfg);
   const useDeepgram = cfg.sttEngine === 'deepgram';
   const auto = cfg.sttEngine === 'auto'; // tự động: Groq online (nếu có key) -> card đồ hoạ -> CPU, không đứt quãng
   const useGroq = cfg.sttEngine === 'groq' || (auto && !!cfg.groqKey);
@@ -432,14 +432,28 @@ function translateMine(id, vi) {
 function ensureAssistant() {
   if (assistant) return;
   const cfg = settings.getFull();
-  if (!cfg.anthropicKey) throw new Error('Chưa nhập Anthropic API key (bấm ⚙️ Cài đặt).');
+  needAiKey(cfg);
   assistant = newAssistant(cfg);
   attachProject();
+}
+
+// Dịch / gợi ý trả lời: mặc định dùng Claude (cần key Anthropic, tính phí theo lượt dùng);
+// chọn 'groq' trong Cài đặt thì dùng Groq (chung key Groq đã nhập cho bộ nhận giọng, có gói miễn phí) thay cho Claude.
+function needAiKey(cfg) {
+  if (cfg.aiProvider === 'groq') {
+    if (!cfg.groqKey) throw new Error('Chưa nhập Groq API key (bấm ⚙️ Cài đặt).');
+  } else if (!cfg.anthropicKey) {
+    throw new Error('Chưa nhập Anthropic API key (bấm ⚙️ Cài đặt). Không có key Claude? Chọn "Groq (miễn phí)" ở mục AI trong Cài đặt.');
+  }
 }
 
 function newAssistant(cfg) {
   return new Assistant({
     apiKey: cfg.anthropicKey,
+    provider: cfg.aiProvider,
+    groqKey: cfg.groqKey,
+    groqModel: cfg.groqModel,
+    groqTranslateModel: cfg.groqTranslateModel,
     model: cfg.model,
     translateModel: cfg.translateModel,
     context: cfg.context,

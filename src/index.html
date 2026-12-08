@@ -120,8 +120,24 @@
   <div id="settingsModal" class="modal hidden">
     <div class="modal-box">
       <h2>⚙️ Cài đặt</h2>
-      <label>Anthropic API key <small id="anSet"></small></label>
-      <input id="setAnthropic" type="password" placeholder="Dán key Anthropic (để trống = giữ key cũ)" />
+      <label>AI dịch / gợi ý trả lời</label>
+      <select id="setAiProvider">
+        <option value="anthropic">Claude (chính xác nhất, tính phí theo lượt dùng)</option>
+        <option value="groq">Groq (miễn phí, không cần key Anthropic — dùng chung key Groq ở dưới)</option>
+      </select>
+      <div id="anBox" class="col">
+        <label>Anthropic API key <small id="anSet"></small></label>
+        <input id="setAnthropic" type="password" placeholder="Dán key Anthropic (để trống = giữ key cũ)" />
+      </div>
+      <div id="aiGroqBox" class="col hidden">
+        <label>Groq API key (dùng chung với bộ nhận giọng Groq ở dưới) <small id="gqSet2"></small></label>
+        <input id="setGroqAi" type="password" placeholder="Dán key Groq (để trống = giữ key cũ). Lấy miễn phí ở console.groq.com" />
+        <label>Model Groq cho gợi ý trả lời / biên bản</label>
+        <input id="setGroqModel" type="text" placeholder="openai/gpt-oss-120b" />
+        <label>Model Groq cho dịch nhanh</label>
+        <input id="setGroqTranslateModel" type="text" placeholder="openai/gpt-oss-120b" />
+        <small class="kstatus">Groq không chính xác và không hỗ trợ nhiều tính năng nâng cao bằng Claude, nhưng miễn phí. Xem danh sách model hiện có ở console.groq.com/docs/models nếu model trên báo không tìm thấy.</small>
+      </div>
       <label>Bộ nhận giọng nói</label>
       <select id="setEngine">
         <option value="auto">Tự động (khuyên dùng): Groq online → card đồ hoạ → CPU, không đứt quãng</option>

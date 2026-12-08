@@ -7,6 +7,11 @@ let mediaStream = null;
 let audioCtx = null;
 let platform = 'win32';
 const turns = new Map(); // id -> phần tử .vi
+// Nhật ký cuộc họp để lưu ra file: [{ t, who: 'client' | 'me', en, vi }]
+let log = [];
+const logById = new Map();
+let meLog = null;
+let exported = true;
 
 // ---------- Nguồn âm thanh ----------
 
@@ -94,8 +99,10 @@ async function toggle() {
     stopAudio();
     await window.api.stop();
     setRunningUI(false);
+    if (log.length) showSaveBar();
     return;
   }
+  $('saveBar').classList.add('hidden');
   $('btnStart').disabled = true;
   try {
     await window.api.start();
@@ -201,6 +208,7 @@ async function openSettings() {
   $('dgSet').textContent = s.deepgramKeySet ? '✓ đã lưu' : '';
   $('anSet').textContent = s.anthropicKeySet ? '✓ đã lưu' : '';
   $('setModel').value = s.model;
+  $('setTranslateModel').value = s.translateModel || 'claude-haiku-5-5';
   $('setLang').value = s.sttLanguage;
   $('setEngine').value = s.sttEngine;
   $('dgBox').classList.toggle('hidden', s.sttEngine !== 'deepgram');
@@ -213,6 +221,7 @@ async function saveSettings() {
     deepgramKey: $('setDeepgram').value,
     anthropicKey: $('setAnthropic').value,
     model: $('setModel').value,
+    translateModel: $('setTranslateModel').value,
     sttLanguage: $('setLang').value,
     sttEngine: $('setEngine').value,
     context: $('setContext').value,
@@ -228,13 +237,21 @@ window.api.on('error', showError);
 window.api.on('transcript:interim', (t) => {
   $('interim').textContent = t;
 });
-window.api.on('transcript:final', (d) => addTurn(d));
+window.api.on('transcript:final', (d) => {
+  addTurn(d);
+  const e = { t: new Date(), who: 'client', en: d.text, vi: '' };
+  log.push(e);
+  logById.set(d.id, e);
+  logChanged();
+});
 window.api.on('translation:delta', ({ id, delta }) => {
   const el = turns.get(id);
   if (el) {
     el.textContent += delta;
     scrollConv();
   }
+  const e = logById.get(id);
+  if (e) e.vi += delta;
 });
 window.api.on('translation:done', ({ id }) => turns.get(id)?.classList.remove('pending'));
 window.api.on('suggestions', ({ list }) => renderSuggestions(list));
@@ -245,8 +262,13 @@ $('btnCancel').onclick = () => $('settingsModal').classList.add('hidden');
 $('btnSave').onclick = saveSettings;
 $('setEngine').onchange = () => $('dgBox').classList.toggle('hidden', $('setEngine').value !== 'deepgram');
 $('btnClear').onclick = () => {
+  if (log.length && !exported && !confirm('Cuộc họp này chưa được lưu. Xoá luôn nội dung?')) return;
   $('conv').innerHTML = '';
   turns.clear();
+  log = [];
+  logById.clear();
+  meLog = null;
+  logChanged();
 };
 $('btnPin').onclick = async () => {
   const on = !$('btnPin').classList.contains('active');
@@ -400,6 +422,9 @@ window.api.on('me:empty', () =>
   showMine({ label: '🤔 Không nghe rõ', en: '', vi: 'Thử nói lại gần micro hơn, hoặc gõ câu tiếng Việt vào ô bên dưới.' }),
 );
 window.api.on('me:recognized', ({ vi }) => {
+  meLog = { t: new Date(), who: 'me', en: '', vi };
+  log.push(meLog);
+  logChanged();
   showMine({ label: '🗣 Đọc câu này cho khách (bấm để copy)', en: '', vi: 'Bạn nói: ' + vi, pending: true });
   // thêm vào khung hội thoại
   $('convEmpty')?.remove();
@@ -416,10 +441,13 @@ window.api.on('me:recognized', ({ vi }) => {
   scrollConv();
 });
 window.api.on('me:delta', ({ delta }) => {
+  if (meLog) meLog.en += delta;
   if (mineEls.en) mineEls.en.textContent += delta;
   if (mineTurnVi) mineTurnVi.textContent += delta;
 });
 window.api.on('me:done', ({ en }) => {
+  if (meLog && en) meLog.en = en;
+  meLog = null;
   if (mineEls.en) {
     mineEls.en.classList.remove('pending');
     if (en) mineEls.en.textContent = en;
@@ -431,6 +459,67 @@ window.api.on('me:done', ({ en }) => {
 // Khách nói câu mới -> ẩn câu cũ của bạn để nhường chỗ cho gợi ý mới
 window.api.on('transcript:final', () => hideMine());
 
+
+// ---------- Lưu nội dung cuộc họp ----------
+
+const pad = (n) => String(n).padStart(2, '0');
+const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+
+function logChanged() {
+  $('btnExport').disabled = !log.length;
+  if (log.length) exported = false;
+  else $('saveBar').classList.add('hidden');
+}
+
+function showSaveBar() {
+  $('saveText').textContent = `Cuộc họp có ${log.length} đoạn ghi.`;
+  $('saveBar').classList.remove('hidden');
+}
+
+function buildLogText() {
+  const first = log[0].t;
+  const last = log[log.length - 1].t;
+  const mins = Math.max(1, Math.round((last - first) / 60000));
+  const prof = profiles.find((p) => p.id === activeProfileId);
+  const lines = [
+    'NỘI DUNG CUỘC HỌP – Call Translator',
+    `Ngày: ${pad(first.getDate())}/${pad(first.getMonth() + 1)}/${first.getFullYear()}  ${hm(first)} – ${hm(last)} (khoảng ${mins} phút)`,
+  ];
+  if (prof) lines.push(`Dự án / khách hàng: ${prof.name}`);
+  lines.push('Bản ghi tự động: có thể có chỗ nhận giọng nói sai, nhất là tên riêng và số.', '', '='.repeat(60), '');
+  for (const e of log) {
+    if (e.who === 'client') {
+      lines.push(`[${hm(e.t)}] KHÁCH (tiếng Anh): ${e.en}`);
+      if (e.vi.trim()) lines.push(`           Dịch: ${e.vi.trim()}`);
+    } else {
+      lines.push(`[${hm(e.t)}] TÔI (tiếng Việt): ${e.vi}`);
+      if (e.en.trim()) lines.push(`           Đã nói với khách (tiếng Anh): ${e.en.trim()}`);
+    }
+    lines.push('');
+  }
+  return lines.join('\r\n');
+}
+
+async function exportLog() {
+  if (!log.length) return;
+  const d = log[0].t;
+  const prof = profiles.find((p) => p.id === activeProfileId);
+  const name = `Cuoc-hop ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}${pad(d.getMinutes())}${prof ? ' ' + prof.name : ''}.txt`;
+  try {
+    const file = await window.api.exportLog({ text: buildLogText(), name });
+    if (file) {
+      exported = true;
+      $('saveBar').classList.add('hidden');
+      showError('✓ Đã lưu cuộc họp: ' + file);
+      setTimeout(hideError, 6000);
+    }
+  } catch (err) {
+    showError('Không lưu được: ' + cleanErr(err));
+  }
+}
+$('btnExport').onclick = exportLog;
+$('saveBtn').onclick = exportLog;
+$('saveClose').onclick = () => $('saveBar').classList.add('hidden');
 
 // ---------- Hồ sơ dự án / khách hàng ----------
 

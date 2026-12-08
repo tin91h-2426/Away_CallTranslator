@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('api', {
   updateCheck: () => ipcRenderer.invoke('update:check'),
   updateInstall: () => ipcRenderer.invoke('update:install'),
   manual: (text) => ipcRenderer.invoke('conversation:manual', text),
+  exportLog: (data) => ipcRenderer.invoke('log:export', data),
   on: (channel, fn) => {
     const allowed = [
       'status',

@@ -3,6 +3,9 @@
 const Anthropic = require('@anthropic-ai/sdk');
 
 const MAX_HISTORY = 30; // số lượt hội thoại giữ lại làm ngữ cảnh
+const TRANSLATE_CONTEXT = 6; // dịch chỉ cần vài câu trước làm ngữ cảnh: ngắn thì model trả lời nhanh
+const SUGGEST_DELAY_MS = 1400; // khách ngừng nói chừng này thì mới gợi ý (mỗi đoạn ngắn không gợi ý riêng)
+const FAST_MODEL = 'claude-haiku-5-5';
 
 const TRANSLATE_SYSTEM = `You are a real-time interpreter for a Vietnamese professional on a business call with an English-speaking client.
 Translate the client's latest utterance into natural, accurate Vietnamese.
@@ -39,9 +42,13 @@ ${
 }
 
 class Assistant {
-  constructor({ apiKey, model, context }) {
+  constructor({ apiKey, model, translateModel, context }) {
     this.client = new Anthropic({ apiKey });
     this.model = model || 'claude-opus-5-5';
+    this.translateModel = translateModel || FAST_MODEL; // dịch dùng model nhanh để chữ tiếng Việt hiện ngay
+    this.pendingClient = []; // các đoạn khách vừa nói, chưa gợi ý
+    this.sugTimer = null;
+    this.sugGen = 0;
     this.context = (context || '').trim();
     this.history = []; // { who: 'Client' | 'Me', text }
     this.project = null; // { name, notes, docs }
@@ -78,39 +85,55 @@ The block above is reference material from the user's own files about this proje
     if (this.history.length > MAX_HISTORY) this.history.shift();
   }
 
-  transcript() {
-    if (!this.history.length) return '(start of call)';
-    return this.history.map((h) => `${h.who}: ${h.text}`).join('\n');
+  transcript(last) {
+    const h = last ? this.history.slice(-last) : this.history;
+    if (!h.length) return '(start of call)';
+    return h.map((x) => `${x.who}: ${x.text}`).join('\n');
   }
 
   // Tham số chung cho cả hai yêu cầu
-  baseParams() {
+  baseParams(model) {
+    model = model || this.model;
     const params = {
-      model: this.model,
+      model,
       output_config: { effort: 'low' }, // ưu tiên tốc độ
     };
     // Haiku không hỗ trợ fallback phía server
-    if (!this.model.startsWith('claude-haiku')) {
+    if (!model.startsWith('claude-haiku')) {
       params.betas = ['server-side-fallback-2026-07-01'];
       params.fallbacks = 'default';
     }
     return params;
   }
 
+  // Mỗi đoạn khách nói: dịch ngay (model nhanh, ngữ cảnh ngắn). Gợi ý trả lời chờ khách ngừng nói một lúc rồi mới gọi một lần.
   process(utterance, handlers) {
-    const before = this.transcript();
+    const before = this.transcript(TRANSLATE_CONTEXT);
     this.pushHistory('Client', utterance);
     this.translate(before, utterance, handlers);
-    this.suggest(utterance, handlers);
+    this.pendingClient.push(utterance);
+    this.sugGen++;
+    clearTimeout(this.sugTimer);
+    this.sugTimer = setTimeout(() => {
+      const said = this.pendingClient.join(' ');
+      this.pendingClient = [];
+      this.suggest(said, handlers, this.sugGen);
+    }, SUGGEST_DELAY_MS);
+  }
+
+  stop() {
+    clearTimeout(this.sugTimer);
+    this.sugTimer = null;
+    this.pendingClient = [];
   }
 
   async translate(before, utterance, { onTranslation, onTranslationDone, onError }) {
     try {
       const stream = this.client.beta.messages.stream({
-        ...this.baseParams(),
-        max_tokens: 4000,
+        ...this.baseParams(this.translateModel),
+        max_tokens: 1000,
         system: this.project?.notes
-          ? `${TRANSLATE_SYSTEM}\n\nNotes about this client/project (for names and terms):\n${this.project.notes}`
+          ? `${TRANSLATE_SYSTEM}\n\nNotes about this client/project (for names and terms):\n${this.project.notes.slice(0, 800)}`
           : TRANSLATE_SYSTEM,
         messages: [
           {
@@ -159,7 +182,7 @@ The block above is reference material from the user's own files about this proje
     }
   }
 
-  async suggest(utterance, { onSuggestions, onError }) {
+  async suggest(utterance, { onSuggestions, onError }, gen) {
     try {
       const stream = this.client.beta.messages.stream({
         ...this.baseParams(),
@@ -179,6 +202,7 @@ The block above is reference material from the user's own files about this proje
       stream.on('text', (delta) => {
         text += delta;
         const done = parseLines(text, false);
+        if (gen !== undefined && gen !== this.sugGen) return; // khách đã nói tiếp: bỏ gợi ý cũ
         if (done.length > shown) {
           shown = done.length;
           onSuggestions(done);
@@ -186,6 +210,7 @@ The block above is reference material from the user's own files about this proje
       });
       const msg = await stream.finalMessage();
       if (msg.stop_reason === 'refusal') return;
+      if (gen !== undefined && gen !== this.sugGen) return;
       onSuggestions(parseLines(text, true));
     } catch (err) {
       onError('Lỗi gợi ý: ' + describe(err));

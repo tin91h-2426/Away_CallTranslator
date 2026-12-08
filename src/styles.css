@@ -40,8 +40,18 @@ select, input, textarea {
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
   display: flex; flex-direction: column; min-height: 0;
 }
-#convPanel { flex: 1; }
-#sugPanel { flex: 1.2; }
+/* Hai cột: trái = khách nói + bản dịch, phải = gợi ý trả lời. Cửa sổ hẹp thì xếp dọc. */
+.cols { display: flex; gap: 10px; flex: 1; min-height: 0; }
+#convPanel, #sugPanel { flex: 1 1 0; min-width: 0; }
+@media (max-width: 760px) { .cols { flex-direction: column; } }
+.tools { display: flex; gap: 12px; align-items: center; }
+.tools button:disabled { opacity: .35; cursor: default; }
+@media (min-width: 761px) {
+  .conv .turn:first-child .vi { font-size: 22px; }
+  .conv .turn .vi { font-size: 18px; }
+  .sug .en { font-size: 17px; }
+  .sug .vi { font-size: 13px; }
+}
 .panel-title {
   display: flex; justify-content: space-between; align-items: center;
   padding: 8px 12px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 13px;

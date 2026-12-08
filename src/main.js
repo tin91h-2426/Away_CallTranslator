@@ -70,8 +70,8 @@ function send(channel, payload) {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 460,
-    height: 760,
+    width: 1000,
+    height: 720,
     minWidth: 360,
     minHeight: 420,
     alwaysOnTop: true,
@@ -174,6 +174,7 @@ ipcMain.handle('session:start', async () => {
   assistant = new Assistant({
     apiKey: cfg.anthropicKey,
     model: cfg.model,
+    translateModel: cfg.translateModel,
     context: cfg.context,
   });
   attachProject();
@@ -274,7 +275,7 @@ function ensureAssistant() {
   if (assistant) return;
   const cfg = settings.getFull();
   if (!cfg.anthropicKey) throw new Error('Chưa nhập Anthropic API key (bấm ⚙️ Cài đặt).');
-  assistant = new Assistant({ apiKey: cfg.anthropicKey, model: cfg.model, context: cfg.context });
+  assistant = new Assistant({ apiKey: cfg.anthropicKey, model: cfg.model, translateModel: cfg.translateModel, context: cfg.context });
   attachProject();
 }
 
@@ -408,6 +409,18 @@ ipcMain.handle('profile:status', () => {
   return { profileId: p?.id || '', stats: p && knowledge.profileId === p.id ? knowledge.stats : null };
 });
 
+// Lưu nội dung cuộc họp ra file (.txt hoặc .md)
+ipcMain.handle('log:export', async (_e, { text, name }) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Lưu nội dung cuộc họp',
+    defaultPath: path.join(app.getPath('documents'), String(name || 'cuoc-hop.txt').replace(/[\\/:*?"<>|]+/g, '-')),
+    filters: [{ name: 'Văn bản', extensions: ['txt'] }, { name: 'Markdown', extensions: ['md'] }],
+  });
+  if (r.canceled || !r.filePath) return '';
+  fs.writeFileSync(r.filePath, '\ufeff' + String(text), 'utf8');
+  return r.filePath;
+});
+
 ipcMain.handle('app:hotkey', () => HOTKEY.replace('CommandOrControl', process.platform === 'darwin' ? 'Cmd' : 'Ctrl'));
 
 // Dịch / gợi ý lại một câu bất kỳ người dùng gõ tay (thử khi không có cuộc gọi)
@@ -418,6 +431,7 @@ ipcMain.handle('conversation:manual', (_e, text) => {
 });
 
 function stopSession() {
+  if (assistant) assistant.stop();
   if (dg) {
     dg.close();
     dg = null;

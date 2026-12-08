@@ -8,6 +8,7 @@ const DEFAULTS = {
   deepgramKey: '',
   anthropicKey: '',
   model: 'claude-opus-5-5',
+  translateModel: 'claude-haiku-5-5', // dịch câu khách nói: model nhanh
   sttLanguage: 'en',
   sttEngine: 'local', // 'local' = chạy trên máy (miễn phí) | 'deepgram' = dịch vụ online
   context: '',

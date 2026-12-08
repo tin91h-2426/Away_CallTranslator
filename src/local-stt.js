@@ -1,16 +1,19 @@
 // Nhận giọng nói tiếng Anh ngay trên máy.
 // - Tự phát hiện lúc khách bắt đầu / ngừng nói (dựa vào độ lớn âm thanh).
 // - Trong lúc khách đang nói: nhận dạng tạm để hiện chữ chạy.
-// - Khi khách ngừng ~0,8 giây: nhận dạng cả câu và phát sự kiện 'utterance'.
+// - Khi khách ngừng ~0,45 giây (hoặc nghỉ ngắn sau khi đã nói hơn 3 giây): nhận dạng đoạn đó và phát sự kiện 'utterance',
+//   để mỗi lần chỉ dịch một đoạn ngắn và hiện lên ngay.
 // Âm thanh vào: PCM 16-bit mono 16 kHz, mỗi gói ~100 ms (từ audio-worklet.js).
 const { EventEmitter } = require('events');
 const { EngineHost } = require('./engine-host');
 
 const SR = 16000;
-const SILENCE_END_MS = 800; // im lặng bao lâu thì coi là hết câu
-const MAX_SEGMENT_SEC = 15; // câu dài quá thì cắt bớt để dịch sớm
+const SILENCE_END_MS = 450; // im lặng bao lâu thì coi là hết câu
+const SOFT_CUT_SEC = 3; // đã nói quá ngần này giây thì chỉ cần nghỉ rất ngắn là cắt, để dịch từng đoạn ngắn
+const SOFT_CUT_SILENCE_MS = 220;
+const MAX_SEGMENT_SEC = 7; // nói liền không nghỉ thì cắt ở đây
 const MIN_SPEECH_MS = 350; // ngắn hơn thì bỏ (tiếng gõ phím, tiếng động…)
-const INTERIM_EVERY_MS = 1000; // bao lâu cập nhật chữ chạy một lần
+const INTERIM_EVERY_MS = 700; // bao lâu cập nhật chữ chạy một lần
 const PREROLL_CHUNKS = 3; // giữ lại ~300 ms trước khi phát hiện tiếng nói
 
 class LocalSTT extends EventEmitter {
@@ -97,7 +100,8 @@ class LocalSTT extends EventEmitter {
       this.silenceMs += ms;
     }
 
-    if (this.silenceMs >= SILENCE_END_MS || this.segSamples >= MAX_SEGMENT_SEC * SR) {
+    const endSilence = this.segSamples >= SOFT_CUT_SEC * SR ? SOFT_CUT_SILENCE_MS : SILENCE_END_MS;
+    if (this.silenceMs >= endSilence || this.segSamples >= MAX_SEGMENT_SEC * SR) {
       this.endSegment();
     } else if (this.sinceInterim >= INTERIM_EVERY_MS && !this.busy) {
       this.sinceInterim = 0;

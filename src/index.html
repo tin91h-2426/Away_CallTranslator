@@ -38,10 +38,17 @@
 
   <div id="errorBox" class="error hidden"></div>
 
+  <div id="saveBar" class="update hidden">
+    <span id="saveText"></span>
+    <button id="saveBtn" class="primary">💾 Lưu nội dung cuộc họp</button>
+    <button id="saveClose" class="link">✕</button>
+  </div>
+
+  <main class="cols">
   <section class="panel" id="convPanel">
     <div class="panel-title">
       <span>🇻🇳 Khách nói → Bản dịch</span>
-      <button id="btnClear" class="link">Xoá</button>
+      <span class="tools"><button id="btnExport" class="link" title="Lưu toàn bộ nội dung cuộc họp (tiếng Anh + bản dịch + câu của bạn) ra file" disabled>💾 Lưu cuộc họp</button><button id="btnClear" class="link">Xoá</button></span>
     </div>
     <div id="interim" class="interim"></div>
     <div id="conv" class="conv">
@@ -64,6 +71,7 @@
       </div>
     </div>
   </section>
+  </main>
 
   <footer>
     <input id="manualInput" type="text" placeholder="Gõ câu để dịch…" />
@@ -93,11 +101,17 @@
           <option value="en-GB">Tiếng Anh – Anh</option>
         </select>
       </div>
-      <label>Model AI</label>
+      <label>Model gợi ý trả lời</label>
       <select id="setModel">
         <option value="claude-opus-5-5">Claude Opus 5.5 (chính xác nhất)</option>
         <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (cân bằng)</option>
         <option value="claude-haiku-5-5">Claude Haiku 5.5 (nhanh, rẻ nhất)</option>
+      </select>
+      <label>Model dịch câu khách nói (nên chọn nhanh để chữ tiếng Việt hiện ngay)</label>
+      <select id="setTranslateModel">
+        <option value="claude-haiku-5-5">Claude Haiku 5.5 (nhanh nhất, khuyên dùng)</option>
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (cân bằng)</option>
+        <option value="claude-opus-5-5">Claude Opus 5.5 (chính xác nhất, chậm hơn)</option>
       </select>
       <label>Giới thiệu công việc của bạn (giúp gợi ý trả lời sát hơn)</label>
       <textarea id="setContext" rows="4" placeholder="VD: Tôi là kỹ sư dựng hình Revit/BIM, làm việc với khách hàng ở Úc về bản vẽ nhà ở, khung thép nhẹ…"></textarea>

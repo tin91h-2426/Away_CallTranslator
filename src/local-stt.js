@@ -13,7 +13,7 @@ const SOFT_CUT_SEC = 3; // đã nói quá ngần này giây thì chỉ cần ngh
 const SOFT_CUT_SILENCE_MS = 220;
 const MAX_SEGMENT_SEC = 7; // nói liền không nghỉ thì cắt ở đây
 const MIN_SPEECH_MS = 350; // ngắn hơn thì bỏ (tiếng gõ phím, tiếng động…)
-const INTERIM_EVERY_MS = 700; // bao lâu cập nhật chữ chạy một lần
+const INTERIM_EVERY_MS = 1200; // bao lâu cập nhật chữ chạy một lần
 const PREROLL_CHUNKS = 3; // giữ lại ~300 ms trước khi phát hiện tiếng nói
 
 class LocalSTT extends EventEmitter {

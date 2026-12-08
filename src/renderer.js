@@ -47,9 +47,17 @@ async function loadSources() {
 
 async function openStream(source) {
   if (source === SYSTEM_AUDIO) {
-    const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+    // Windows chỉ cho lấy tiếng hệ thống kèm một track hình màn hình. Xin hình nhỏ nhất và 1 khung/giây:
+    // quay cả màn hình 30 khung/giây liên tục là thủ phạm làm máy giật, chuột lag.
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      audio: true,
+      video: { width: { max: 320 }, height: { max: 180 }, frameRate: { max: 1 } },
+    });
     // Chỉ cần tiếng; giữ track hình nhưng tắt đi (dừng hẳn có thể làm mất tiếng)
-    stream.getVideoTracks().forEach((t) => (t.enabled = false));
+    stream.getVideoTracks().forEach((t) => {
+      t.enabled = false;
+      t.applyConstraints({ width: 320, height: 180, frameRate: 1 }).catch(() => {});
+    });
     if (!stream.getAudioTracks().length) throw new Error('Không bắt được âm thanh hệ thống.');
     return stream;
   }

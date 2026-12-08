@@ -11,6 +11,7 @@ App Electron chạy cạnh cuộc gọi MS Teams (người dùng Việt, khách 
 - Tốc độ dịch: `local-stt.js` cắt đoạn ngắn (nghỉ 0,45 s, hoặc 0,22 s sau khi đã nói 3 s, tối đa 7 s) để mỗi lần chỉ dịch một đoạn; `ai.js` dịch bằng `translateModel` (mặc định Haiku, cài đặt riêng) với ngữ cảnh 6 câu gần nhất; gợi ý trả lời chờ khách ngừng nói 1,4 s rồi gọi một lần (`process`/`suggest`, bỏ gợi ý cũ nếu khách nói tiếp).
 - Lưu cuộc họp: `renderer.js` giữ `log` (khách/tôi, giờ, tiếng Anh, bản dịch); nút 💾 và thanh `#saveBar` (hiện khi bấm Dừng) gọi `window.api.exportLog` → `main.js` `log:export` (hộp thoại lưu .txt/.md).
 - Cửa sổ là cửa sổ thường (không `alwaysOnTop`): bấm biểu tượng ở taskbar thì lên trước, chọn app khác thì app đó lên trước. Nút ghim 📌 mới bật `alwaysOnTop`, lưu ở `settings.pinned` (mặc định tắt).
+- Chống giật máy: `getDisplayMedia` chỉ xin hình tối thiểu (320×180, 1 khung/giây) vì Windows bắt phải kèm hình khi lấy tiếng hệ thống; `stt-engine.js` giới hạn luồng ONNX (một nửa số nhân, tối đa 4); `main.js` đặt ưu tiên tiến trình thấp hơn bình thường; chữ chạy (interim) cập nhật mỗi 1,2 s.
 - Giao diện: `.cols` hai cột, trái dịch, phải gợi ý; cửa sổ hẹp (<760px) xếp dọc; cửa sổ mặc định 1000×720.
 - `src/settings.js` – lưu cài đặt, key mã hoá bằng safeStorage.
 

@@ -53,6 +53,11 @@ try {
   });
 }
 
+// Việc nhận giọng nói nặng: để app chạy ưu tiên thấp hơn bình thường, Teams và chuột luôn được ưu tiên
+try {
+  require('os').setPriority(0, require('os').constants.priority.PRIORITY_BELOW_NORMAL);
+} catch {}
+
 let win = null;
 let dg = null; // bộ nhận giọng nói đang chạy (trên máy hoặc Deepgram)
 let localStt = null; // giữ mô hình trên máy trong bộ nhớ giữa các lần bật/tắt

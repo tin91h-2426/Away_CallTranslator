@@ -14,6 +14,9 @@ const MODELS = {
     'special_tokens_map.json',
     'onnx/encoder_model_quantized.onnx',
     'onnx/decoder_model_merged_quantized.onnx',
+    // bản fp16 cho card đồ hoạ (DirectML)
+    'onnx/encoder_model_fp16.onnx',
+    'onnx/decoder_model_merged_fp16.onnx',
   ],
   'onnx-community/whisper-small': [
     'config.json',

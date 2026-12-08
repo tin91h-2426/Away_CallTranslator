@@ -15,6 +15,8 @@ const DEFAULTS = {
   sttEngine: 'local', // 'local' = chạy trên máy (miễn phí) | 'groq' = Groq online (có gói miễn phí) | 'deepgram' = dịch vụ online
   context: '',
   glossary: '', // thuật ngữ riêng: mỗi dòng "term" hoặc "term = nghĩa tiếng Việt"
+  useGpu: true, // nhận giọng bằng card đồ hoạ rời nếu máy có (NVIDIA/AMD/Intel Arc), không thì CPU
+  gpuState: 'auto', // 'auto' | 'trying' (đang thử, nếu app sập giữa chừng thì lần sau thành 'bad') | 'ok' | 'bad'
   liveClient: true, // dịch tạm câu khách khi họ còn đang nói
   profiles: [], // [{ id, name, notes, folders: [] }] hồ sơ dự án / khách hàng
   activeProfile: '',

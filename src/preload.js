@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('api', {
       'ask:delta',
       'ask:done',
       'usage',
+      'engine',
       'summary:delta',
       'summary:done',
       'me:toggle',

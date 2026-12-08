@@ -226,6 +226,7 @@ async function openSettings() {
   $('setContext').value = s.context;
   $('setGlossary').value = s.glossary || '';
   $('setLiveClient').checked = s.liveClient !== false;
+  $('setGpu').checked = s.useGpu !== false;
   $('settingsModal').classList.remove('hidden');
 }
 
@@ -241,6 +242,8 @@ async function saveSettings() {
     context: $('setContext').value,
     glossary: $('setGlossary').value,
     liveClient: $('setLiveClient').checked,
+    useGpu: $('setGpu').checked,
+    gpuState: 'auto', // bật lại thì cho thử card lần nữa
   });
   $('settingsModal').classList.add('hidden');
   if (running) showError('Đã lưu. Bấm Dừng rồi Bắt đầu lại để áp dụng.');
@@ -701,6 +704,9 @@ function resetReplay() {
 }
 
 // Lượng AI đã dùng trong phiên
+window.api.on('engine', (t) => {
+  $('engine').textContent = t;
+});
 window.api.on('usage', (u) => {
   const k = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n));
   $('usage').textContent = `AI: ${k(u.input)} vào · ${k(u.output)} ra · ${u.calls} lần${u.cached ? ' · ' + k(u.cached) + ' đệm' : ''}`;

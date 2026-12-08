@@ -17,9 +17,9 @@ const INTERIM_EVERY_MS = 1200; // bao lâu cập nhật chữ chạy một lần
 const PREROLL_CHUNKS = 3; // giữ lại ~300 ms trước khi phát hiện tiếng nói
 
 class LocalSTT extends EventEmitter {
-  constructor({ modelDir }) {
+  constructor({ modelDir, gpu }) {
     super();
-    this.host = modelDir ? new EngineHost({ modelDir, modelId: 'onnx-community/moonshine-base-ONNX' }) : null;
+    this.host = modelDir ? new EngineHost({ modelDir, modelId: 'onnx-community/moonshine-base-ONNX', gpu }) : null;
     this.busy = false;
     this.finalQueue = [];
     this.interimEvery = INTERIM_EVERY_MS; // các lớp con (Groq) đổi được

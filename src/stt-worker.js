@@ -4,7 +4,7 @@ const path = require('path');
 const { createEngine } = require(path.join(workerData.srcDir, 'stt-engine.js'));
 
 const engine = createEngine();
-const ready = engine.init(workerData.modelDir, workerData.modelId, workerData.options);
+const ready = engine.init(workerData.modelDir, workerData.modelId, workerData.options, !!workerData.gpu);
 
 parentPort.on('message', async ({ id, audio }) => {
   try {
@@ -16,5 +16,5 @@ parentPort.on('message', async ({ id, audio }) => {
 });
 
 ready
-  .then(() => parentPort.postMessage({ ready: true }))
+  .then((device) => parentPort.postMessage({ ready: true, device }))
   .catch((err) => parentPort.postMessage({ fatal: err.message || String(err) }));

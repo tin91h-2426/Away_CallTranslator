@@ -8,7 +8,7 @@
 </head>
 <body>
   <header>
-    <div class="status"><span id="dot" class="dot"></span><span id="statusText">Đang dừng</span><span id="usage" class="hint" title="Lượng AI đã dùng trong phiên này (token vào / ra, số lần gọi). Phần đã lưu đệm tính rẻ hơn."></span></div>
+    <div class="status"><span id="dot" class="dot"></span><span id="statusText">Đang dừng</span><span id="engine" class="hint" title="Bộ nhận giọng đang chạy bằng gì"></span><span id="usage" class="hint" title="Lượng AI đã dùng trong phiên này (token vào / ra, số lần gọi). Phần đã lưu đệm tính rẻ hơn."></span></div>
     <div class="actions">
       <button id="btnStart" class="primary">▶ Bắt đầu nghe</button>
       <button id="btnPin" class="icon" title="Ghim: luôn nổi trên các cửa sổ khác (mặc định tắt)">📌</button>
@@ -141,6 +141,7 @@
         <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (cân bằng)</option>
         <option value="claude-opus-5-5">Claude Opus 5.5 (chính xác nhất, chậm hơn)</option>
       </select>
+      <label><input type="checkbox" id="setGpu" /> Nhận giọng bằng card đồ hoạ nếu máy có card rời (chế độ chạy trên máy). Lỗi thì tự về CPU.</label>
       <label><input type="checkbox" id="setLiveClient" /> Dịch ngay khi khách còn đang nói (hiện bản dịch tạm, tốn thêm lượt gọi AI)</label>
       <label>Thuật ngữ riêng (mỗi dòng một từ, hoặc "từ = nghĩa tiếng Việt"; giúp nhận giọng và dịch đúng tên, thuật ngữ)</label>
       <textarea id="setGlossary" rows="4" placeholder="VD:&#10;RFI = yêu cầu làm rõ&#10;setout = bản vẽ định vị&#10;Colorbond&#10;Moorgate"></textarea>

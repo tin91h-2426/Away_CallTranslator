@@ -200,7 +200,7 @@ ipcMain.handle('session:start', async () => {
       },
     });
   } else {
-    if (!localStt) localStt = new LocalSTT({ modelDir: MODEL_DIR });
+    if (!localStt) localStt = new LocalSTT({ modelDir: MODEL_DIR, gpu: await gpuWanted(cfg) });
     dg = localStt;
   }
   dg.removeAllListeners();
@@ -209,8 +209,34 @@ ipcMain.handle('session:start', async () => {
   dg.on('interim', (text) => clientInterim(text));
   dg.on('utterance', (text) => handleUtterance(text));
   await dg.connect();
+  if (dg === localStt) {
+    send('engine', localStt.host.device === 'gpu' ? 'Nhận giọng: card đồ hoạ' : 'Nhận giọng: CPU');
+    if (settings.getFull().gpuState === 'trying') settings.save({ gpuState: localStt.host.device === 'gpu' ? 'ok' : 'bad' });
+  } else send('engine', 'Nhận giọng: online');
   return true;
 });
+
+// Có card đồ hoạ rời thì thử chạy nhận giọng bằng card (chỉ Windows). Đánh dấu "đang thử" trước khi nạp:
+// nếu driver làm app sập thì lần sau tự bỏ qua card, không bị kẹt.
+const { execFile } = require('child_process');
+function gpuNames() {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') return resolve('');
+    execFile('powershell', ['-NoProfile', '-Command', '(Get-CimInstance Win32_VideoController).Name -join "|"'], { timeout: 6000, windowsHide: true }, (err, out) => resolve(err ? '' : String(out)));
+  });
+}
+async function gpuWanted(cfg) {
+  if (cfg.useGpu === false || process.platform !== 'win32') return false;
+  if (cfg.gpuState === 'bad') return false;
+  if (cfg.gpuState === 'trying') {
+    settings.save({ gpuState: 'bad' }); // lần trước thử card mà app sập
+    return false;
+  }
+  const names = await gpuNames();
+  if (!/NVIDIA|GeForce|RTX|GTX|Quadro|Radeon\s+(RX|Pro|VII)|\bArc\b/i.test(names)) return false;
+  settings.save({ gpuState: 'trying' });
+  return true;
+}
 
 ipcMain.handle('session:stop', () => {
   stopSession();

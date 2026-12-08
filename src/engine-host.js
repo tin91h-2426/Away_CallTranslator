@@ -14,7 +14,9 @@ function realDir(p) {
 }
 
 class EngineHost {
-  constructor({ modelDir, modelId, options }) {
+  constructor({ modelDir, modelId, options, gpu }) {
+    this.gpu = !!gpu;
+    this.device = 'cpu';
     this.modelDir = modelDir;
     this.modelId = modelId;
     this.options = options || {};
@@ -48,7 +50,7 @@ class EngineHost {
       this.worker = null;
       const { createEngine } = require(path.join(srcDir, 'stt-engine.js'));
       this.engine = createEngine();
-      await this.engine.init(modelDir, this.modelId, this.options);
+      this.device = await this.engine.init(modelDir, this.modelId, this.options, this.gpu);
     }
     this.ready = true;
   }
@@ -56,13 +58,14 @@ class EngineHost {
   startWorker(srcDir, modelDir) {
     return new Promise((resolve, reject) => {
       const worker = new Worker(path.join(srcDir, 'stt-worker.js'), {
-        workerData: { srcDir, modelDir, modelId: this.modelId, options: this.options },
+        workerData: { srcDir, modelDir, modelId: this.modelId, options: this.options, gpu: this.gpu },
       });
       this.worker = worker;
       let started = false;
       worker.on('message', (msg) => {
         if (msg.ready) {
           started = true;
+          this.device = msg.device || 'cpu';
           resolve();
         } else if (msg.fatal) {
           reject(new Error(msg.fatal));

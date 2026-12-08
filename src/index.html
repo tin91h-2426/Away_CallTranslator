@@ -83,11 +83,26 @@
   <footer>
     <input id="manualInput" type="text" placeholder="Gõ câu để dịch…" />
     <button id="btnManual" title="Coi như KHÁCH nói câu tiếng Anh này: dịch sang tiếng Việt + gợi ý trả lời">Khách nói</button>
+    <button id="btnPhrases" title="Câu hay dùng: đợi một chút, làm xong rồi, nhắc lại giúp tôi… Bấm vào câu để sao chép">💬 Câu hay dùng</button>
     <button id="btnReplay" title="Nghe lại 30 giây âm thanh khách vừa nói (khi lỡ câu)">🔁 30 giây</button>
     <button id="btnMine" class="mic" title="Bấm rồi nói tiếng Việt, bấm lại khi xong → ra câu tiếng Anh để đọc cho khách. Hoặc gõ tiếng Việt vào ô bên trái rồi bấm.">🎤 Tôi nói</button>
   </footer>
 
   <!-- Cài đặt -->
+  <div id="phrModal" class="modal hidden">
+    <div class="modal-box wide">
+      <h2>💬 Câu hay dùng</h2>
+      <input id="phrSearch" type="text" placeholder="Tìm câu… (VD: đợi, xong, nhắc lại)" />
+      <div id="phrList" class="phr-list"></div>
+      <div class="phr-add">
+        <input id="phrEn" type="text" placeholder="Thêm câu của bạn (tiếng Anh)" />
+        <input id="phrVi" type="text" placeholder="Nghĩa tiếng Việt (tuỳ chọn)" />
+        <button id="phrAdd">Thêm</button>
+      </div>
+      <div class="modal-actions"><button id="phrClose" class="primary">Đóng</button></div>
+    </div>
+  </div>
+
   <div id="sumModal" class="modal hidden">
     <div class="modal-box">
       <h2>📝 Biên bản cuộc họp</h2>
@@ -196,6 +211,7 @@
     </div>
   </div>
 
+  <script src="phrases.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

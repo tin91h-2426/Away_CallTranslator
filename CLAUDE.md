@@ -35,6 +35,13 @@ App Electron chạy cạnh cuộc gọi MS Teams (người dùng Việt, khách 
 4. Theo dõi tới khi xong, kiểm tra release có `CallTranslator-Setup-<version>.exe`, `.blockmap`, `latest.yml`.
 Các máy đã cài tự cập nhật khi mở app.
 
+## Chống xem / dịch ngược mã nguồn
+- Bộ cài đóng gói bằng `asar` (`build.asar: true` trong `package.json`): mã nguồn nằm trong một file lưu trữ, không còn là các file rời để mở trực tiếp.
+- `tools/obf.js` (chạy ở bước build của CI, sau `npm ci`, trước `electron-builder`, KHÔNG BAO GIỜ commit kết quả) mã hoá (obfuscate bằng `javascript-obfuscator`) từng file trong `src/*.js` ngay tại chỗ: đổi tên biến, mã hoá chuỗi, làm rối code. Tên file module (`main.js`, `stt-engine.js`…) được giữ nguyên dạng chuỗi (`reservedStrings`) để `require()` động (`engine-host.js`/`stt-worker.js` nạp `stt-engine.js` bằng `path.join`) và `audioWorklet.addModule('audio-worklet.js')` vẫn tìm đúng file.
+- File phía tiến trình chính/preload/worker (`target:'node'`) và file phía renderer/worklet (`target:'browser'`) dùng cấu hình riêng; `selfDefending` chỉ bật cho phía renderer (phía Node bật có thể vỡ khi chạy trong module system của Electron).
+- Repo (và `npm start` chạy từ mã nguồn) luôn giữ mã rõ ràng; chỉ bản cài từ CI mới bị mã hoá. Đã thử obfuscate rồi chạy lại toàn bộ (worker nhận giọng, `settings.js`, `ai.js`, cửa sổ renderer và cửa sổ Câu hay dùng qua Electron thật) — chạy đúng. Build thật trên Windows (asar + worker_threads cùng lúc) thì chưa thử được ở máy này.
+- `models/` (các file `.onnx` lớn) nằm ở `extraResources`, không vào `asar`, không bị đụng tới: không có mã để mà mã hoá, và việc giữ ngoài archive giúp app đọc nhanh hơn.
+
 ## Lưu ý
 - Bộ cài NSIS per-user, không cần admin. Build chỉ chạy được trên Windows (CI), Linux chỉ thử được `--win zip`.
 - Repo công khai: không đưa tên khách hàng, dự án thật, đường dẫn máy người dùng vào mã, ảnh chụp hay commit.

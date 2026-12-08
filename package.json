@@ -1,6 +1,6 @@
 {
   "name": "call-translator",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "Cửa sổ nổi dịch cuộc gọi tiếng Anh sang tiếng Việt và gợi ý trả lời",
   "main": "src/main.js",
   "scripts": {
@@ -50,7 +50,7 @@
         "NSMicrophoneUsageDescription": "Nghe âm thanh cuộc gọi để dịch"
       }
     },
-    "asar": false,
+    "asar": true,
     "nsis": {
       "oneClick": true,
       "perMachine": false,
@@ -85,6 +85,7 @@
   },
   "devDependencies": {
     "electron": "^45.6.1",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "javascript-obfuscator": "^5.11.0"
   }
 }

@@ -861,20 +861,20 @@ function askDocs() {
   if (!q || askBusy) return;
   askBusy = true;
   $('btnAsk').disabled = true;
-  $('askOut').textContent = '…';
+  $('askOutText').textContent = '…';
   $('askOut').classList.remove('hidden');
   window.api.askDocs(q).catch((err) => {
     askBusy = false;
     $('btnAsk').disabled = false;
-    $('askOut').textContent = cleanErr(err);
+    $('askOutText').textContent = cleanErr(err);
   });
   let first = true;
   askFirst = () => first && !(first = false);
 }
 let askFirst = () => false;
 window.api.on('ask:delta', (d) => {
-  if (askFirst()) $('askOut').textContent = '';
-  $('askOut').textContent += d;
+  if (askFirst()) $('askOutText').textContent = '';
+  $('askOutText').textContent += d;
 });
 window.api.on('ask:done', () => {
   askBusy = false;
@@ -882,6 +882,7 @@ window.api.on('ask:done', () => {
 });
 $('btnAsk').onclick = askDocs;
 $('askInput').addEventListener('keydown', (e) => e.key === 'Enter' && askDocs());
+$('askClose').onclick = () => $('askOut').classList.add('hidden');
 
 // Nghe lại 30 giây gần nhất của khách
 let replayCtx = null;

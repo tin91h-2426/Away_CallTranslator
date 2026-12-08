@@ -28,8 +28,9 @@ App Electron chạy cạnh cuộc gọi MS Teams (người dùng Việt, khách 
 - Thanh `#colsSplit` giữa `#convPanel` và `#sugPanel` (chỉ khi `.cols` nằm ngang, ẩn ở cửa sổ hẹp). Kéo bằng pointer events, đổi `flex-grow` của cột trái (không đổi `flex-basis`, cả hai basis đều 0 theo CSS) để tỉ lệ ra đúng mọi lần, không lệch dần qua các lần tải lại; lưu phần trăm ở localStorage `ct.colsLeft` (20–80%), áp lại khi mở trang.
 
 ## Nguồn âm thanh của khung "Khách nói"
-- Trên Windows, `renderer.js` `loadSources()` chỉ đưa ra một lựa chọn: âm thanh hệ thống (loopback qua `getDisplayMedia`, tiếng khách phát ra loa/tai nghe qua Teams). KHÔNG liệt kê micro trong `#sourceSel` ở đây nữa: tránh người dùng lỡ chọn micro phòng, khiến giọng của chính họ bị dịch lẫn vào khung "Khách nói → Bản dịch".
-- Micro của người dùng chỉ được dùng riêng, chủ động, qua nút "🎤 Tôi nói" (ghi âm khi bấm, dừng khi bấm lại) — không liên quan tới khung bên trái.
+- Trên Windows, `renderer.js` `loadSources()` đưa ra 2 lựa chọn: `SYSTEM_AUDIO` (mặc định — loopback qua `getDisplayMedia`, chỉ tiếng khách phát ra loa/tai nghe qua Teams) và `SYSTEM_AUDIO_MIC` (gộp thêm micro của người dùng vào cùng lúc, chỉ chọn khi cần — giọng người dùng cũng sẽ bị dịch lẫn vào khung "Khách nói → Bản dịch"). KHÔNG liệt kê micro đứng riêng một mình trong `#sourceSel`, để tránh người dùng lỡ chọn micro phòng một mình, hoàn toàn mất tiếng khách. Nhớ lựa chọn đã chọn lần trước ở `localStorage['source']`, mặc định luôn là `SYSTEM_AUDIO` nếu chưa từng chọn gì.
+- Gộp micro: `startAudio()` mở thêm một `getUserMedia` riêng rồi tạo thêm một `MediaStreamAudioSourceNode` nối chung vào cùng `AudioWorkletNode` với nguồn hệ thống (Web Audio tự cộng các input nối vào cùng một node — `createMediaStreamSource` chỉ đọc track đầu của một `MediaStream` nên không gộp được bằng cách nhét 2 track vào chung một `MediaStream`). `micExtraStream` giữ stream micro phụ này để dừng track lúc Dừng nghe (`stopAudio()`).
+- Micro của người dùng còn dùng riêng, chủ động, qua nút "🎤 Tôi nói" (ghi âm khi bấm, dừng khi bấm lại) — không liên quan tới khung bên trái, dùng được dù nguồn đang chọn là gì.
 - macOS vẫn liệt kê thiết bị âm thanh vào (vì loopback ở macOS cần chọn thiết bị ảo như BlackHole từ danh sách microphone).
 
 ## Chạy từ mã nguồn

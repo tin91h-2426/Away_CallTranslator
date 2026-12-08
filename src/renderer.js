@@ -1,9 +1,11 @@
 // Giao diện: chọn nguồn âm thanh, gửi âm thanh sang tiến trình chính, hiển thị dịch + gợi ý.
 const $ = (id) => document.getElementById(id);
 const SYSTEM_AUDIO = '__system__';
+const SYSTEM_AUDIO_MIC = '__system_mic__'; // âm thanh hệ thống gộp chung với micro (micro của bạn cũng bị dịch lẫn vào, chỉ chọn khi cần)
 
 let running = false;
 let mediaStream = null;
+let micExtraStream = null; // chỉ dùng khi nguồn là "hệ thống + micro", để dừng track lúc Dừng nghe
 let audioCtx = null;
 let platform = 'win32';
 const turns = new Map(); // id -> phần tử .vi
@@ -20,13 +22,14 @@ async function loadSources() {
   const previous = sel.value || localStorage.getItem('source');
   sel.innerHTML = '';
   if (platform === 'win32') {
-    // Trên Windows chỉ dùng âm thanh hệ thống (tiếng phát ra loa/tai nghe, tức giọng khách qua Teams):
-    // KHÔNG liệt kê micro ở đây, để khung "Khách nói → Bản dịch" không bao giờ dịch nhầm giọng của bạn.
-    // Micro của bạn chỉ được dùng riêng, khi bạn chủ động bấm nút "🎤 Tôi nói".
+    // Trên Windows mặc định chỉ dùng âm thanh hệ thống (tiếng phát ra loa/tai nghe, tức giọng khách qua
+    // Teams), để khung "Khách nói → Bản dịch" không bao giờ dịch nhầm giọng của bạn. Không liệt kê micro
+    // đứng riêng ở đây (dùng riêng qua nút "🎤 Tôi nói"); có thêm một lựa chọn gộp chung hệ thống + micro
+    // cho ai cần, nhưng không đặt làm mặc định vì giọng người dùng sẽ bị dịch lẫn vào.
     sel.add(new Option('🔊 Âm thanh hệ thống (chỉ giọng khách, không lấy micro của bạn)', SYSTEM_AUDIO));
-    sel.value = SYSTEM_AUDIO;
-    sel.disabled = true;
-    sel.title = 'Chỉ nghe âm thanh hệ thống (giọng khách qua Teams). Không có lựa chọn micro ở đây để tránh dịch nhầm giọng của bạn.';
+    sel.add(new Option('🔊🎙 Âm thanh hệ thống + micro của bạn (gộp chung — giọng bạn cũng bị dịch)', SYSTEM_AUDIO_MIC));
+    sel.value = previous === SYSTEM_AUDIO_MIC ? SYSTEM_AUDIO_MIC : SYSTEM_AUDIO;
+    sel.title = 'Mặc định chỉ nghe âm thanh hệ thống (giọng khách qua Teams), không lấy micro của bạn. Chọn lựa chọn gộp chung nếu muốn micro của bạn cũng được ghi vào cùng lúc — khi đó giọng bạn cũng sẽ hiện trong khung "Khách nói → Bản dịch".';
     return;
   }
   let devices = [];
@@ -53,7 +56,7 @@ async function loadSources() {
 }
 
 async function openStream(source) {
-  if (source === SYSTEM_AUDIO) {
+  if (source === SYSTEM_AUDIO || source === SYSTEM_AUDIO_MIC) {
     // Windows chỉ cho lấy tiếng hệ thống kèm một track hình màn hình. Xin hình nhỏ nhất và 1 khung/giây:
     // quay cả màn hình 30 khung/giây liên tục là thủ phạm làm máy giật, chuột lag.
     const stream = await navigator.mediaDevices.getDisplayMedia({
@@ -84,13 +87,23 @@ async function startAudio() {
   mediaStream = await openStream(source);
   audioCtx = new AudioContext();
   await audioCtx.audioWorklet.addModule('audio-worklet.js');
-  const src = audioCtx.createMediaStreamSource(new MediaStream(mediaStream.getAudioTracks()));
   const node = new AudioWorkletNode(audioCtx, 'pcm-downsampler');
   node.port.onmessage = (e) => {
     window.api.sendAudio(e.data.pcm);
     $('meterBar').style.width = Math.min(100, e.data.level * 300) + '%';
   };
+  const src = audioCtx.createMediaStreamSource(new MediaStream(mediaStream.getAudioTracks()));
   src.connect(node);
+  if (source === SYSTEM_AUDIO_MIC) {
+    // createMediaStreamSource chỉ lấy track đầu tiên của một MediaStream, nên để gộp micro vào cùng lúc
+    // phải mở một stream micro riêng và nối thêm một source node nữa vào cùng node: Web Audio tự cộng
+    // các input nối vào cùng một node, nên hai nguồn hoà lại thành một luồng âm thanh duy nhất.
+    micExtraStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    });
+    const micSrc = audioCtx.createMediaStreamSource(new MediaStream(micExtraStream.getAudioTracks()));
+    micSrc.connect(node);
+  }
   // Nối vào đầu ra nhưng tắt tiếng để worklet luôn chạy, không phát lại âm thanh
   const mute = audioCtx.createGain();
   mute.gain.value = 0;
@@ -99,8 +112,10 @@ async function startAudio() {
 
 function stopAudio() {
   if (mediaStream) mediaStream.getTracks().forEach((t) => t.stop());
+  if (micExtraStream) micExtraStream.getTracks().forEach((t) => t.stop());
   if (audioCtx) audioCtx.close();
   mediaStream = null;
+  micExtraStream = null;
   audioCtx = null;
   $('meterBar').style.width = '0';
 }

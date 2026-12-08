@@ -223,15 +223,50 @@ function getViStt() {
 
 // Bắt đầu nạp Whisper ngay khi bạn bấm ghi âm, để lúc bạn nói xong là dùng được luôn
 ipcMain.handle('me:prepare', () => {
+  liveLastVi = '';
   getViStt()
     .start()
     .catch((err) => send('error', 'Không nạp được bộ nghe tiếng Việt: ' + (err.message || err)));
   return true;
 });
 
+// Dịch trực tiếp khi bạn đang nói: giao diện gửi phần âm thanh đã ghi được mỗi vài giây,
+// nhận chữ tiếng Việt tạm rồi dịch tạm sang tiếng Anh (bỏ qua nếu lần trước chưa xong).
+let liveBusy = false;
+let liveGen = 0;
+let liveLastVi = '';
+ipcMain.handle('me:interim', async (_e, buf) => {
+  if (liveBusy) return false;
+  const host = getViStt();
+  if (!host.ready) return false;
+  const pcm = new Int16Array(buf);
+  if (pcm.length < 16000 * 1.2) return false;
+  ensureAssistant();
+  const audio = new Float32Array(pcm.length);
+  for (let i = 0; i < pcm.length; i++) audio[i] = pcm[i] / 32768;
+  liveBusy = true;
+  const gen = ++liveGen;
+  try {
+    const res = await host.transcribe(audio);
+    const vi = (res.text || '').trim();
+    if (gen === liveGen && vi && vi !== liveLastVi) {
+      liveLastVi = vi;
+      send('me:live', { vi });
+      assistant.translateLive(vi, (en) => {
+        if (gen === liveGen) send('me:liveEn', { en });
+      });
+    }
+  } catch {}
+  liveBusy = false;
+  return true;
+});
+
 // Nhận âm thanh bạn vừa nói (PCM 16-bit, 16 kHz)
 ipcMain.handle('me:voice', async (_e, buf) => {
   ensureAssistant();
+  liveGen++; // bỏ kết quả tạm còn đang chờ: bản cuối sẽ thay
+  liveLastVi = '';
+  assistant.abortLive();
   const id = ++mineId;
   const pcm = new Int16Array(buf);
   if (pcm.length < 16000 * 0.4) {

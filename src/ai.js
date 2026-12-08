@@ -49,6 +49,8 @@ class Assistant {
     this.pendingClient = []; // các đoạn khách vừa nói, chưa gợi ý
     this.sugTimer = null;
     this.sugGen = 0;
+    this.liveGen = 0;
+    this.liveStream = null;
     this.context = (context || '').trim();
     this.history = []; // { who: 'Client' | 'Me', text }
     this.project = null; // { name, notes, docs }
@@ -152,12 +154,45 @@ The block above is reference material from the user's own files about this proje
     }
   }
 
+  // Dịch trực tiếp lúc bạn còn đang nói: mỗi lần có chữ mới thì dịch lại cả câu bằng model nhanh, hiện dần, không ghi vào lịch sử hội thoại
+  translateLive(vietnamese, onText) {
+    this.abortLive();
+    const gen = ++this.liveGen;
+    const stream = this.client.beta.messages.stream({
+      ...this.baseParams(this.translateModel),
+      max_tokens: 600,
+      system: this.system(mineSystem(this.context)),
+      messages: [
+        {
+          role: 'user',
+          content: `Conversation so far (for context only):\n${this.transcript(TRANSLATE_CONTEXT)}\n\nWhat I want to say (Vietnamese, still being spoken, may be unfinished):\n${vietnamese}`,
+        },
+      ],
+    });
+    this.liveStream = stream;
+    let en = '';
+    stream.on('text', (delta) => {
+      if (gen !== this.liveGen) return;
+      en += delta;
+      onText(en);
+    });
+    stream.finalMessage().catch(() => {});
+  }
+
+  abortLive() {
+    this.liveGen++;
+    try {
+      this.liveStream?.abort();
+    } catch {}
+    this.liveStream = null;
+  }
+
   // Bạn nói tiếng Việt -> câu tiếng Anh để đọc cho khách
   async translateMine(vietnamese, { onDelta, onDone, onError }) {
     let english = '';
     try {
       const stream = this.client.beta.messages.stream({
-        ...this.baseParams(),
+        ...this.baseParams(this.translateModel),
         max_tokens: 4000,
         system: this.system(mineSystem(this.context)),
         messages: [

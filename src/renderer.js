@@ -317,6 +317,8 @@ let micStream = null;
 let micCtx = null;
 let micChunks = [];
 let micTimer = null;
+let liveTimer = null;
+let liveEn = '';
 let micStart = 0;
 let hotkeyLabel = 'Ctrl+Shift+Space';
 const MAX_RECORD_SEC = 60;
@@ -345,6 +347,25 @@ async function toggleRecord() {
   }
   window.api.mePrepare(); // nạp bộ nghe tiếng Việt trong lúc bạn đang nói
   recording = true;
+  liveEn = '';
+  // Dịch trực tiếp: vài giây gửi phần đã nói (tối đa 25 giây gần nhất) để hiện chữ và bản tiếng Anh tạm
+  liveTimer = setInterval(() => {
+    if (!recording || !micChunks.length) return;
+    const keep = 25 * 16000;
+    let total = 0;
+    const take = [];
+    for (let i = micChunks.length - 1; i >= 0 && total < keep; i--) {
+      take.unshift(micChunks[i]);
+      total += micChunks[i].length;
+    }
+    const pcm = new Int16Array(total);
+    let o = 0;
+    for (const c of take) {
+      pcm.set(c, o);
+      o += c.length;
+    }
+    window.api.meInterim(pcm.buffer).catch(() => {});
+  }, 3000);
   micStart = Date.now();
   $('btnMine').classList.add('recording');
   showMine({ label: '🎙 Đang nghe bạn nói tiếng Việt…', en: '', vi: `Nói xong bấm ⏹ hoặc ${hotkeyLabel}` });
@@ -359,6 +380,7 @@ async function toggleRecord() {
 
 function cleanupMic() {
   clearInterval(micTimer);
+  clearInterval(liveTimer);
   if (micStream) micStream.getTracks().forEach((t) => t.stop());
   if (micCtx) micCtx.close();
   micStream = null;
@@ -380,7 +402,7 @@ async function stopRecord() {
     o += c.length;
   }
   micChunks = [];
-  showMine({ label: '⏳ Đang nhận giọng nói…', en: '', vi: '' });
+  showMine({ label: '⏳ Đang chốt câu…', en: liveEn, vi: '' });
   try {
     await window.api.meVoice(pcm.buffer);
   } catch (err) {
@@ -424,6 +446,16 @@ function hideMine() {
 }
 
 let mineTurnVi = null;
+// Dịch trực tiếp lúc đang nói: chữ tiếng Việt tạm và bản tiếng Anh tạm cập nhật liên tục
+window.api.on('me:live', ({ vi }) => {
+  if (!recording) return;
+  showMine({ label: '🎙 Đang nghe và dịch trực tiếp…', en: liveEn, vi: 'Bạn nói: ' + vi, pending: true });
+});
+window.api.on('me:liveEn', ({ en }) => {
+  if (!recording) return;
+  liveEn = en;
+  if (mineEls.en) mineEls.en.textContent = en;
+});
 window.api.on('me:toggle', () => toggleRecord());
 window.api.on('me:recognizing', () => showMine({ label: '⏳ Đang nhận giọng nói…', en: '', vi: '' }));
 window.api.on('me:empty', () =>

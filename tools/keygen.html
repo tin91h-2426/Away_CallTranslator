@@ -37,19 +37,38 @@ tr.exp td{color:#d42a20}tr.soon td{color:#b36b00}td button{margin:0;padding:2px 
 <p class="note">Khách mở Call Translator → ⚙️ Cài đặt → mục Bản quyền → dán khoá → Kích hoạt. Khoá không gắn với máy: ai có khoá cũng dùng được, nên tên khách hàng nằm ngay trong khoá.</p>
 </fieldset>
 <fieldset><legend>4. Sổ khoá đã cấp</legend>
-<p class="note">Mỗi khoá tạo ra được ghi vào sổ này (lưu trong trình duyệt trên máy bạn). Nên bấm <b>Xuất Excel</b> sau mỗi lần cấp khoá để có bản sao lưu; đổi máy hoặc xoá dữ liệu trình duyệt thì dùng <b>Nhập lại</b>.</p>
+<p class="note">Mỗi khoá tạo ra được ghi vào sổ này (lưu trong trình duyệt trên máy bạn, <b>mã hoá bằng chính khoá bí mật ở mục 1</b> — ai không có file khoá bí mật thì không mở xem/sửa được sổ, kể cả xem thẳng dữ liệu trình duyệt). Nên bấm <b>Xuất Excel</b> sau mỗi lần cấp khoá để có bản sao lưu; đổi máy hoặc xoá dữ liệu trình duyệt thì dùng <b>Nhập lại</b>.</p>
+<p id="lkLock" class="bad">🔒 Chưa nạp khoá bí mật ở mục 1 — sổ đang khoá, không xem được.</p>
+<div id="lkBody" class="note" style="display:none">
 <div class="row"><input type="text" id="q" placeholder="Tìm theo tên, số khoá, ghi chú" style="flex:1;min-width:180px"><button id="ex" class="sec">Xuất Excel (CSV)</button><label class="sec" style="margin:10px 0 0;font-weight:400"><input type="file" id="im" accept=".csv,text/csv" hidden><span style="display:inline-block;padding:7px 14px;border:1px solid #15212c;border-radius:4px;cursor:pointer">Nhập lại</span></label></div>
 <p id="sum" class="note"></p>
 <table><thead><tr><th>Số</th><th>Khách hàng</th><th>Cấp ngày</th><th>Hạn dùng</th><th>Ghi chú</th><th>Khoá</th><th></th></tr></thead><tbody id="tb"></tbody></table>
+</div>
 </fieldset>
 <script>
-const $=s=>document.querySelector(s);let prv=null;
+const $=s=>document.querySelector(s);let prv=null,ledgerKey=null;
 // Payload (tên khách, hạn dùng…) được mã hoá AES-GCM rồi mới ký ECDSA, để dán khoá vào không ai
 // giải mã base64 đọc thẳng được nội dung; khoá AES này phải khớp LIC_AES trong src/renderer.js.
 const AES_JWK={key_ops:['encrypt','decrypt'],ext:true,alg:'A256GCM',kty:'oct',k:'OVmCtDrWz3L1wCQ1-b0nWZ_AYQNEcq-NBlE3aA53-eE'};
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-$('#f').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{prv=await crypto.subtle.importKey('jwk',JSON.parse(await f.text()),{name:'ECDSA',namedCurve:'P-256'},false,['sign']);$('#ks').textContent='Đã nạp khoá bí mật.';$('#ks').className='ok';}
-  catch(x){prv=null;$('#ks').textContent='Tệp này không phải khoá bí mật của Call Translator.';$('#ks').className='bad';}};
+const b64d=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+// Sổ khoá đã cấp (mục 4) mã hoá bằng khoá riêng suy ra từ chính file khoá bí mật (khác AES_JWK ở trên,
+// vốn dùng chung trong app) — ai không có file khoá bí mật thì không giải mã được sổ, kể cả đọc thẳng
+// localStorage bằng devtools. Không ngăn được việc xoá trắng cả localStorage (như xoá một tệp bất kỳ),
+// nên vẫn nên Xuất Excel để có bản sao lưu riêng.
+async function deriveLedgerKey(jwkText){
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('ctkeygen-ledger-v1:'+jwkText));
+  return crypto.subtle.importKey('raw',hash,{name:'AES-GCM'},false,['encrypt','decrypt']);
+}
+function setLocked(locked){$('#lkLock').style.display=locked?'':'none';$('#lkBody').style.display=locked?'none':'';}
+setLocked(true);
+$('#f').onchange=async e=>{const f=e.target.files[0];if(!f)return;const txt=await f.text();try{
+    const jwk=JSON.parse(txt);
+    prv=await crypto.subtle.importKey('jwk',jwk,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
+    ledgerKey=await deriveLedgerKey(txt);
+    $('#ks').textContent='Đã nạp khoá bí mật.';$('#ks').className='ok';
+    setLocked(false);$('#i').value=await nextNo();await draw();
+  }catch(x){prv=null;ledgerKey=null;$('#ks').textContent='Tệp này không phải khoá bí mật của Call Translator.';$('#ks').className='bad';setLocked(true);}};
 $('#go').onclick=async()=>{const n=$('#n').value.trim(),m=$('#msg');m.className='bad';if(!prv){m.textContent='Chưa chọn tệp khoá bí mật.';return;}if(!n){m.textContent='Chưa nhập tên khách hàng.';return;}
   const json=new TextEncoder().encode(JSON.stringify({n,e:$('#e').value||null,i:$('#i').value.trim()||null}));
   const iv=crypto.getRandomValues(new Uint8Array(12));
@@ -57,33 +76,38 @@ $('#go').onclick=async()=>{const n=$('#n').value.trim(),m=$('#msg');m.className=
   const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},aes,json));
   const blob=new Uint8Array(iv.length+ct.length);blob.set(iv);blob.set(ct,iv.length);
   const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},prv,blob);$('#out').value='CT1-'+b64(blob)+'.'+b64(sig);m.className='ok';m.textContent='Đã tạo khoá cho '+n+'.';
-  const L=led();L.push({i:$('#i').value.trim(),n,d:today(),e:$('#e').value||'',c:$('#c').value.trim(),k:$('#out').value});save(L);$('#i').value=nextNo();$('#c').value='';};
+  const L=await led();L.push({i:$('#i').value.trim(),n,d:today(),e:$('#e').value||'',c:$('#c').value.trim(),k:$('#out').value});await save(L);$('#i').value=await nextNo();$('#c').value='';};
 $('#cp').onclick=async()=>{const t=$('#out').value;if(!t)return;try{await navigator.clipboard.writeText(t);}catch(x){$('#out').select();document.execCommand('copy');}$('#msg').className='ok';$('#msg').textContent='Đã chép khoá.';};
-const LK='ctkeygen.ledger',led=()=>{try{return JSON.parse(localStorage.getItem(LK))||[];}catch(x){return [];}},save=L=>{localStorage.setItem(LK,JSON.stringify(L));draw();};
+const LK='ctkeygen.ledger.enc';
+async function led(){if(!ledgerKey)return[];try{const raw=localStorage.getItem(LK);if(!raw)return[];const blob=b64d(raw),iv=blob.slice(0,12),ct=blob.slice(12);
+    const data=await crypto.subtle.decrypt({name:'AES-GCM',iv},ledgerKey,ct);return JSON.parse(new TextDecoder().decode(data))||[];}catch(x){return[];}}
+async function save(L){if(!ledgerKey)return;const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},ledgerKey,new TextEncoder().encode(JSON.stringify(L))));
+  const blob=new Uint8Array(iv.length+ct.length);blob.set(iv);blob.set(ct,iv.length);localStorage.setItem(LK,b64(blob));await draw();}
 const today=()=>new Date().toISOString().slice(0,10);
-const nextNo=()=>{const m=led().map(r=>parseInt(r.i,10)).filter(x=>!isNaN(x));return String((m.length?Math.max(...m):0)+1).padStart(4,'0');};
+async function nextNo(){const m=(await led()).map(r=>parseInt(r.i,10)).filter(x=>!isNaN(x));return String((m.length?Math.max(...m):0)+1).padStart(4,'0');}
 document.querySelectorAll('.quick button').forEach(b=>b.onclick=()=>{const k=+b.dataset.m;if(!k){$('#e').value='';return;}const d=new Date();d.setMonth(d.getMonth()+k);$('#e').value=d.toISOString().slice(0,10);});
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const vn=d=>d?d.split('-').reverse().join('/'):'Không giới hạn';
-function draw(){const q=$('#q').value.trim().toLowerCase(),L=led(),t=today(),soon=new Date(Date.now()+30*864e5).toISOString().slice(0,10);
+async function draw(){if(!ledgerKey)return;const q=$('#q').value.trim().toLowerCase(),L=await led(),t=today(),soon=new Date(Date.now()+30*864e5).toISOString().slice(0,10);
   let act=0,ex=0;L.forEach(r=>{if(r.e&&r.e<t)ex++;else act++;});
   $('#sum').textContent=L.length?`Đã cấp ${L.length} khoá: ${act} còn hạn, ${ex} hết hạn.`:'Chưa có khoá nào trong sổ.';
   $('#tb').innerHTML=L.map((r,ix)=>({r,ix})).reverse().filter(({r})=>!q||[r.i,r.n,r.c].join(' ').toLowerCase().includes(q)).map(({r,ix})=>{
     const cl=r.e&&r.e<t?'exp':r.e&&r.e<=soon?'soon':'';
     return `<tr class="${cl}"><td>${esc(r.i||'')}</td><td>${esc(r.n)}</td><td>${vn(r.d)}</td><td>${vn(r.e)}${cl==='exp'?' (hết hạn)':cl==='soon'?' (sắp hết)':''}</td><td>${esc(r.c||'')}</td><td class="k">${esc(r.k.slice(0,24))}…</td><td><button class="sec" data-cp="${ix}">Chép</button> <button class="sec" data-rn="${ix}">Gia hạn</button> <button class="sec" data-del="${ix}">Xoá</button></td></tr>`;}).join('');}
 $('#q').oninput=draw;
-$('#tb').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const L=led();
+$('#tb').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const L=await led();
   if(b.dataset.cp){const k=L[+b.dataset.cp].k;try{await navigator.clipboard.writeText(k);}catch(x){}b.textContent='Đã chép';setTimeout(()=>b.textContent='Chép',1200);}
-  if(b.dataset.rn){const r=L[+b.dataset.rn];$('#n').value=r.n;$('#i').value=nextNo();$('#c').value=r.c?('Gia hạn số '+r.i+' – '+r.c):('Gia hạn số '+r.i);$('#e').focus();$('#n').scrollIntoView({behavior:'smooth',block:'center'});$('#msg').className='ok';$('#msg').textContent='Chọn hạn mới rồi bấm Tạo khoá.';}
-  if(b.dataset.del){const r=L[+b.dataset.del];if(confirm('Xoá khoá số '+(r.i||'?')+' của '+r.n+' khỏi sổ? (Khoá đã gửi cho khách vẫn dùng được.)')){L.splice(+b.dataset.del,1);save(L);}}};
+  if(b.dataset.rn){const r=L[+b.dataset.rn];$('#n').value=r.n;$('#i').value=await nextNo();$('#c').value=r.c?('Gia hạn số '+r.i+' – '+r.c):('Gia hạn số '+r.i);$('#e').focus();$('#n').scrollIntoView({behavior:'smooth',block:'center'});$('#msg').className='ok';$('#msg').textContent='Chọn hạn mới rồi bấm Tạo khoá.';}
+  if(b.dataset.del){const r=L[+b.dataset.del];if(confirm('Xoá khoá số '+(r.i||'?')+' của '+r.n+' khỏi sổ? (Khoá đã gửi cho khách vẫn dùng được.)')){L.splice(+b.dataset.del,1);await save(L);}}};
 const csvq=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-$('#ex').onclick=()=>{const L=led();if(!L.length)return;const rows=[['So','Khach hang','Cap ngay','Han dung','Ghi chu','Khoa']].concat(L.map(r=>[r.i,r.n,r.d,r.e,r.c,r.k]));
+$('#ex').onclick=async()=>{const L=await led();if(!L.length)return;const rows=[['So','Khach hang','Cap ngay','Han dung','Ghi chu','Khoa']].concat(L.map(r=>[r.i,r.n,r.d,r.e,r.c,r.k]));
   const blob=new Blob(['﻿'+rows.map(r=>r.map(csvq).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='CallTranslator-so-khoa-'+today()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);};
 function parseCsv(t){const out=[];let row=[],f='',q=false;t=t.replace(/^﻿/,'');for(let i=0;i<t.length;i++){const c=t[i];
   if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++;}else q=false;}else f+=c;}
   else if(c==='"')q=true;else if(c===','){row.push(f);f='';}else if(c==='\n'){row.push(f.replace(/\r$/,''));out.push(row);row=[];f='';}else f+=c;}
   if(f||row.length){row.push(f);out.push(row);}return out;}
-$('#im').onchange=async e=>{const f=e.target.files[0];if(!f)return;const rows=parseCsv(await f.text()).slice(1).filter(r=>r.length>=6&&r[5].startsWith('CT1-'));
-  const L=led(),have=new Set(L.map(r=>r.k));let n=0;rows.forEach(r=>{if(!have.has(r[5])){L.push({i:r[0],n:r[1],d:r[2],e:r[3],c:r[4],k:r[5]});n++;}});save(L);e.target.value='';alert('Đã nhập '+n+' khoá mới vào sổ.');};
-$('#i').value=nextNo();draw();
+$('#im').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(!ledgerKey){alert('Nạp khoá bí mật ở mục 1 trước đã.');e.target.value='';return;}
+  const rows=parseCsv(await f.text()).slice(1).filter(r=>r.length>=6&&r[5].startsWith('CT1-'));
+  const L=await led(),have=new Set(L.map(r=>r.k));let n=0;rows.forEach(r=>{if(!have.has(r[5])){L.push({i:r[0],n:r[1],d:r[2],e:r[3],c:r[4],k:r[5]});n++;}});await save(L);e.target.value='';alert('Đã nhập '+n+' khoá mới vào sổ.');};
 </script></body></html>

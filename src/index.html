@@ -41,6 +41,7 @@
   <div id="saveBar" class="update hidden">
     <span id="saveText"></span>
     <button id="saveBtn" class="primary">💾 Lưu nội dung cuộc họp</button>
+    <button id="saveSum">📝 Biên bản</button>
     <button id="saveClose" class="link">✕</button>
   </div>
 
@@ -48,9 +49,10 @@
   <section class="panel" id="convPanel">
     <div class="panel-title">
       <span>🇻🇳 Khách nói → Bản dịch</span>
-      <span class="tools"><button id="btnExport" class="link" title="Lưu toàn bộ nội dung cuộc họp (tiếng Anh + bản dịch + câu của bạn) ra file" disabled>💾 Lưu cuộc họp</button><button id="btnClear" class="link">Xoá</button></span>
+      <span class="tools"><button id="btnExport" class="link" title="Lưu toàn bộ nội dung cuộc họp (tiếng Anh + bản dịch + câu của bạn) ra file" disabled>💾 Lưu cuộc họp</button><button id="btnSummary" class="link" title="Tạo biên bản cuộc họp: tóm tắt, quyết định, việc cần làm, câu hỏi còn treo" disabled>📝 Biên bản</button><button id="btnClear" class="link">Xoá</button></span>
     </div>
     <div id="interim" class="interim"></div>
+    <div id="interimVi" class="interim vi"></div>
     <div id="conv" class="conv">
       <div class="empty" id="convEmpty">
         Bấm <b>Bắt đầu nghe</b> rồi gọi Teams như bình thường.<br />
@@ -80,6 +82,18 @@
   </footer>
 
   <!-- Cài đặt -->
+  <div id="sumModal" class="modal hidden">
+    <div class="modal-box">
+      <h2>📝 Biên bản cuộc họp</h2>
+      <textarea id="sumText" rows="18" readonly placeholder="Đang tạo biên bản…"></textarea>
+      <div class="modal-actions">
+        <button id="sumCopy">Sao chép</button>
+        <button id="sumSave">💾 Lưu file</button>
+        <button id="sumClose" class="primary">Đóng</button>
+      </div>
+    </div>
+  </div>
+
   <div id="settingsModal" class="modal hidden">
     <div class="modal-box">
       <h2>⚙️ Cài đặt</h2>
@@ -113,6 +127,9 @@
         <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (cân bằng)</option>
         <option value="claude-opus-5-5">Claude Opus 5.5 (chính xác nhất, chậm hơn)</option>
       </select>
+      <label><input type="checkbox" id="setLiveClient" /> Dịch ngay khi khách còn đang nói (hiện bản dịch tạm, tốn thêm lượt gọi AI)</label>
+      <label>Thuật ngữ riêng (mỗi dòng một từ, hoặc "từ = nghĩa tiếng Việt"; giúp nhận giọng và dịch đúng tên, thuật ngữ)</label>
+      <textarea id="setGlossary" rows="4" placeholder="VD:&#10;RFI = yêu cầu làm rõ&#10;setout = bản vẽ định vị&#10;Colorbond&#10;Moorgate"></textarea>
       <label>Giới thiệu công việc của bạn (giúp gợi ý trả lời sát hơn)</label>
       <textarea id="setContext" rows="4" placeholder="VD: Tôi là kỹ sư dựng hình Revit/BIM, làm việc với khách hàng ở Úc về bản vẽ nhà ở, khung thép nhẹ…"></textarea>
       <div class="kstatus" id="versionText"></div>

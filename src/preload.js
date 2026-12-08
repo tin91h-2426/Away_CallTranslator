@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('api', {
   updateCheck: () => ipcRenderer.invoke('update:check'),
   updateInstall: () => ipcRenderer.invoke('update:install'),
   manual: (text) => ipcRenderer.invoke('conversation:manual', text),
+  summary: (text) => ipcRenderer.invoke('meeting:summary', text),
   exportLog: (data) => ipcRenderer.invoke('log:export', data),
   on: (channel, fn) => {
     const allowed = [
@@ -31,6 +32,9 @@ contextBridge.exposeInMainWorld('api', {
       'translation:delta',
       'translation:done',
       'suggestions',
+      'translation:interim',
+      'summary:delta',
+      'summary:done',
       'me:toggle',
       'me:recognizing',
       'me:live',

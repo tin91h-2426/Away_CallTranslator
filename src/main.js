@@ -176,16 +176,16 @@ ipcMain.handle('session:start', async () => {
   if (useDeepgram && !cfg.deepgramKey) throw new Error('Chưa nhập Deepgram API key (bấm ⚙️ Cài đặt).');
 
   stopSession();
-  assistant = new Assistant({
-    apiKey: cfg.anthropicKey,
-    model: cfg.model,
-    translateModel: cfg.translateModel,
-    context: cfg.context,
-  });
+  assistant = newAssistant(cfg);
   attachProject();
+  liveClientOn = cfg.liveClient !== false;
 
   if (useDeepgram) {
-    dg = new DeepgramStream({ apiKey: cfg.deepgramKey, language: cfg.sttLanguage || 'en' });
+    const keyterms = (cfg.glossary || '')
+      .split('\n')
+      .map((l) => l.split('=')[0].trim())
+      .filter(Boolean);
+    dg = new DeepgramStream({ apiKey: cfg.deepgramKey, language: cfg.sttLanguage || 'en', keyterms });
   } else {
     if (!localStt) localStt = new LocalSTT({ modelDir: MODEL_DIR });
     dg = localStt;
@@ -193,7 +193,7 @@ ipcMain.handle('session:start', async () => {
   dg.removeAllListeners();
   dg.on('status', (s) => send('status', s));
   dg.on('error', (msg) => send('error', msg));
-  dg.on('interim', (text) => send('transcript:interim', text));
+  dg.on('interim', (text) => clientInterim(text));
   dg.on('utterance', (text) => handleUtterance(text));
   await dg.connect();
   return true;
@@ -315,9 +315,49 @@ function ensureAssistant() {
   if (assistant) return;
   const cfg = settings.getFull();
   if (!cfg.anthropicKey) throw new Error('Chưa nhập Anthropic API key (bấm ⚙️ Cài đặt).');
-  assistant = new Assistant({ apiKey: cfg.anthropicKey, model: cfg.model, translateModel: cfg.translateModel, context: cfg.context });
+  assistant = newAssistant(cfg);
   attachProject();
 }
+
+function newAssistant(cfg) {
+  return new Assistant({
+    apiKey: cfg.anthropicKey,
+    model: cfg.model,
+    translateModel: cfg.translateModel,
+    context: cfg.context,
+    glossary: cfg.glossary,
+  });
+}
+
+// Chữ tạm của khách: hiện ngay, và (nếu bật) dịch tạm sang tiếng Việt mỗi ~1,5 s khi có thêm chữ
+let liveClientOn = true;
+let ivLastAt = 0;
+let ivLastText = '';
+function clientInterim(text) {
+  send('transcript:interim', text);
+  if (!liveClientOn || !assistant) return;
+  const t = (text || '').trim();
+  if (!t) {
+    send('translation:interim', '');
+    return;
+  }
+  const now = Date.now();
+  if (t === ivLastText || now - ivLastAt < 1500 || t.split(/\s+/).length < 4) return;
+  ivLastAt = now;
+  ivLastText = t;
+  assistant.translateClientLive(t, (vi) => send('translation:interim', vi));
+}
+
+// Biên bản cuộc họp
+ipcMain.handle('meeting:summary', (_e, text) => {
+  ensureAssistant();
+  assistant.summarize(String(text || ''), {
+    onDelta: (delta) => send('summary:delta', delta),
+    onDone: () => send('summary:done', true),
+    onError: (msg) => send('error', msg),
+  });
+  return true;
+});
 
 // ---------- Tự cập nhật từ GitHub Releases ----------
 // Mỗi lần mở app: kiểm tra bản mới, tự tải về ở chế độ nền (chỉ tải phần thay đổi),
@@ -472,6 +512,7 @@ ipcMain.handle('conversation:manual', (_e, text) => {
 
 function stopSession() {
   if (assistant) assistant.stop();
+  send('translation:interim', '');
   if (dg) {
     dg.close();
     dg = null;
@@ -481,6 +522,9 @@ function stopSession() {
 
 function handleUtterance(text) {
   const id = ++utteranceId;
+  ivLastText = '';
+  ivLastAt = 0;
+  send('translation:interim', '');
   send('transcript:final', { id, text });
   assistant.process(text, {
     onTranslation: (delta) => send('translation:delta', { id, delta }),

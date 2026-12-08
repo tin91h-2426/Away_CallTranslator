@@ -4,8 +4,9 @@ const WebSocket = require('ws');
 const { EventEmitter } = require('events');
 
 class DeepgramStream extends EventEmitter {
-  constructor({ apiKey, language = 'en' }) {
+  constructor({ apiKey, language = 'en', keyterms = [] }) {
     super();
+    this.keyterms = keyterms;
     this.apiKey = apiKey;
     this.language = language;
     this.ws = null;
@@ -29,6 +30,7 @@ class DeepgramStream extends EventEmitter {
       utterance_end_ms: '1200',
       vad_events: 'true',
     });
+    for (const k of this.keyterms.slice(0, 50)) params.append('keyterm', k);
     return `wss://api.deepgram.com/v1/listen?${params}`;
   }
 

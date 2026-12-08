@@ -14,6 +14,9 @@ App Electron chạy cạnh cuộc gọi MS Teams (người dùng Việt, khách 
 - Chống giật máy: `getDisplayMedia` chỉ xin hình tối thiểu (320×180, 1 khung/giây) vì Windows bắt phải kèm hình khi lấy tiếng hệ thống; `stt-engine.js` giới hạn luồng ONNX (một nửa số nhân, tối đa 4); `main.js` đặt ưu tiên tiến trình thấp hơn bình thường; chữ chạy (interim) cập nhật mỗi 1,2 s.
 - "Tôi nói" dịch trực tiếp: lúc đang ghi, `renderer.js` mỗi 3 s gửi tối đa 25 s âm thanh gần nhất (`me:interim`); `main.js` nhận giọng bằng Whisper (bỏ qua nếu lần trước chưa xong, `liveBusy`) rồi `assistant.translateLive` (model nhanh, huỷ lần dịch cũ, không ghi lịch sử) → sự kiện `me:live` (chữ Việt tạm) và `me:liveEn` (tiếng Anh tạm). Bấm Xong thì `me:voice` chốt bản cuối và thay bản tạm.
 - Giao diện: `.cols` hai cột, trái dịch, phải gợi ý; cửa sổ hẹp (<760px) xếp dọc; cửa sổ mặc định 1000×720.
+- Dịch ngay khi khách còn nói: `main.js` `clientInterim` (chữ tạm từ bộ nhận giọng, tối đa 1 lần/1,5 s, ≥4 từ) → `assistant.translateClientLive` → sự kiện `translation:interim` (dòng `#interimVi`); câu chốt (`handleUtterance`/`process`) huỷ và thay bản tạm. Tắt được ở Cài đặt (`liveClient`).
+- Thuật ngữ riêng: `settings.glossary` (mỗi dòng `từ` hoặc `từ = nghĩa`) → `glossBlock` trong mọi prompt của `ai.js` và `keyterm` của Deepgram.
+- Biên bản: nút 📝 (`#btnSummary`, `#saveSum`) → IPC `meeting:summary` → `assistant.summarize` (model chính) stream `summary:delta`/`summary:done` vào modal `#sumModal` (sao chép / lưu file).
 - `src/settings.js` – lưu cài đặt, key mã hoá bằng safeStorage.
 
 ## Chạy từ mã nguồn

@@ -13,6 +13,13 @@ Translate the client's latest utterance into natural, accurate Vietnamese.
 - Keep technical terms, product names, numbers, units and proper nouns accurate; for key technical terms you may keep the English term in parentheses.
 - The text comes from speech recognition and may contain small errors: use the conversation context to infer what was meant.`;
 
+// Từ điển thuật ngữ của người dùng: mỗi dòng "term" hoặc "term = nghĩa / cách dịch"
+function glossBlock(glossary) {
+  const g = (glossary || '').trim();
+  if (!g) return '';
+  return `\nGlossary (the user's own terms; always keep these spellings and use the given Vietnamese when one is shown):\n${g.slice(0, 2500)}`;
+}
+
 function mineSystem(context) {
   return `You help a Vietnamese professional speak to an English-speaking client during a live business call.
 ${context ? `About the user and their work: ${context}\n` : ''}
@@ -42,7 +49,7 @@ ${
 }
 
 class Assistant {
-  constructor({ apiKey, model, translateModel, context }) {
+  constructor({ apiKey, model, translateModel, context, glossary }) {
     this.client = new Anthropic({ apiKey });
     this.model = model || 'claude-opus-5-5';
     this.translateModel = translateModel || FAST_MODEL; // dịch dùng model nhanh để chữ tiếng Việt hiện ngay
@@ -52,6 +59,9 @@ class Assistant {
     this.liveGen = 0;
     this.liveStream = null;
     this.context = (context || '').trim();
+    this.glossary = (glossary || '').trim();
+    this.clientLiveGen = 0;
+    this.clientLiveStream = null;
     this.history = []; // { who: 'Client' | 'Me', text }
     this.project = null; // { name, notes, docs }
   }
@@ -75,7 +85,7 @@ The block above is reference material from the user's own files about this proje
   }
 
   system(instructions) {
-    return [...this.projectBlocks(), { type: 'text', text: instructions }];
+    return [...this.projectBlocks(), { type: 'text', text: instructions + glossBlock(this.glossary) }];
   }
 
   addMyReply(text) {
@@ -110,6 +120,7 @@ The block above is reference material from the user's own files about this proje
 
   // Mỗi đoạn khách nói: dịch ngay (model nhanh, ngữ cảnh ngắn). Gợi ý trả lời chờ khách ngừng nói một lúc rồi mới gọi một lần.
   process(utterance, handlers) {
+    this.abortClientLive();
     const before = this.transcript(TRANSLATE_CONTEXT);
     this.pushHistory('Client', utterance);
     this.translate(before, utterance, handlers);
@@ -124,9 +135,77 @@ The block above is reference material from the user's own files about this proje
   }
 
   stop() {
+    this.abortClientLive();
     clearTimeout(this.sugTimer);
     this.sugTimer = null;
     this.pendingClient = [];
+  }
+
+  translateSystem() {
+    return (
+      TRANSLATE_SYSTEM +
+      (this.project?.notes ? `\n\nNotes about this client/project (for names and terms):\n${this.project.notes.slice(0, 800)}` : '') +
+      glossBlock(this.glossary)
+    );
+  }
+
+  // Dịch tạm câu khách còn đang nói (chữ tạm từ bộ nhận giọng): hiện bản dịch gần như cùng lúc, câu chốt sẽ thay thế. Không ghi lịch sử.
+  translateClientLive(text, onText) {
+    this.abortClientLive();
+    const gen = ++this.clientLiveGen;
+    const stream = this.client.beta.messages.stream({
+      ...this.baseParams(this.translateModel),
+      max_tokens: 500,
+      system: this.translateSystem(),
+      messages: [
+        {
+          role: 'user',
+          content: `Conversation so far (for context only):\n${this.transcript(TRANSLATE_CONTEXT)}\n\nClient's utterance so far (still being spoken, may be cut off mid-sentence; translate what is there, do not guess the rest):\n${text}`,
+        },
+      ],
+    });
+    this.clientLiveStream = stream;
+    let vi = '';
+    stream.on('text', (delta) => {
+      if (gen !== this.clientLiveGen) return;
+      vi += delta;
+      onText(vi);
+    });
+    stream.finalMessage().catch(() => {});
+  }
+
+  abortClientLive() {
+    this.clientLiveGen++;
+    try {
+      this.clientLiveStream?.abort();
+    } catch {}
+    this.clientLiveStream = null;
+  }
+
+  // Biên bản cuộc họp từ bản ghi
+  async summarize(logText, { onDelta, onDone, onError }) {
+    try {
+      const stream = this.client.beta.messages.stream({
+        ...this.baseParams(),
+        max_tokens: 6000,
+        system: this.system(`You write meeting minutes for a Vietnamese professional from the transcript of a call with an English-speaking client.
+The transcript is automatic speech recognition plus machine translation, so names, numbers and terms may be wrong: flag anything doubtful instead of stating it as fact.
+Write in Vietnamese (keep English technical terms, names and numbers as spoken). Use exactly these sections, in plain text with "-" bullets, no markdown symbols like ** or #:
+TÓM TẮT (2-4 câu)
+QUYẾT ĐỊNH / ĐÃ THỐNG NHẤT
+VIỆC CẦN LÀM (mỗi dòng: việc – ai làm – hạn nếu có)
+CÂU HỎI CÒN TREO / CẦN XÁC NHẬN
+SỐ LIỆU, TÊN, THUẬT NGỮ CẦN KIỂM LẠI
+Skip a section's bullets with "- (không có)" when there is nothing. Do not invent anything that is not in the transcript.`),
+        messages: [{ role: 'user', content: `Transcript:\n${logText.slice(0, 60000)}\n\nWrite the meeting minutes now.` }],
+      });
+      stream.on('text', (d) => onDelta(d));
+      await stream.finalMessage();
+      onDone();
+    } catch (err) {
+      onError('Lỗi tạo biên bản: ' + describe(err));
+      onDone();
+    }
   }
 
   async translate(before, utterance, { onTranslation, onTranslationDone, onError }) {
@@ -134,9 +213,7 @@ The block above is reference material from the user's own files about this proje
       const stream = this.client.beta.messages.stream({
         ...this.baseParams(this.translateModel),
         max_tokens: 1000,
-        system: this.project?.notes
-          ? `${TRANSLATE_SYSTEM}\n\nNotes about this client/project (for names and terms):\n${this.project.notes.slice(0, 800)}`
-          : TRANSLATE_SYSTEM,
+        system: this.translateSystem(),
         messages: [
           {
             role: 'user',

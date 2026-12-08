@@ -221,6 +221,8 @@ async function openSettings() {
   $('setEngine').value = s.sttEngine;
   $('dgBox').classList.toggle('hidden', s.sttEngine !== 'deepgram');
   $('setContext').value = s.context;
+  $('setGlossary').value = s.glossary || '';
+  $('setLiveClient').checked = s.liveClient !== false;
   $('settingsModal').classList.remove('hidden');
 }
 
@@ -233,6 +235,8 @@ async function saveSettings() {
     sttLanguage: $('setLang').value,
     sttEngine: $('setEngine').value,
     context: $('setContext').value,
+    glossary: $('setGlossary').value,
+    liveClient: $('setLiveClient').checked,
   });
   $('settingsModal').classList.add('hidden');
   if (running) showError('Đã lưu. Bấm Dừng rồi Bắt đầu lại để áp dụng.');
@@ -245,7 +249,11 @@ window.api.on('error', showError);
 window.api.on('transcript:interim', (t) => {
   $('interim').textContent = t;
 });
+window.api.on('translation:interim', (t) => {
+  $('interimVi').textContent = t;
+});
 window.api.on('transcript:final', (d) => {
+  $('interimVi').textContent = '';
   addTurn(d);
   const e = { t: new Date(), who: 'client', en: d.text, vi: '' };
   log.push(e);
@@ -507,6 +515,7 @@ const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSecond
 
 function logChanged() {
   $('btnExport').disabled = !log.length;
+  $('btnSummary').disabled = !log.length;
   if (log.length) exported = false;
   else $('saveBar').classList.add('hidden');
 }
@@ -558,6 +567,52 @@ async function exportLog() {
   }
 }
 $('btnExport').onclick = exportLog;
+
+// Biên bản cuộc họp (AI viết từ bản ghi, hiện dần)
+let sumBusy = false;
+function openSummary() {
+  if (!log.length || sumBusy) return;
+  sumBusy = true;
+  $('sumText').value = '';
+  $('sumText').placeholder = 'Đang tạo biên bản…';
+  $('sumModal').classList.remove('hidden');
+  window.api.summary(buildLogText()).catch((err) => {
+    sumBusy = false;
+    showError('Không tạo được biên bản: ' + cleanErr(err));
+    $('sumModal').classList.add('hidden');
+  });
+}
+window.api.on('summary:delta', (d) => {
+  $('sumText').value += d;
+  $('sumText').scrollTop = $('sumText').scrollHeight;
+});
+window.api.on('summary:done', () => {
+  sumBusy = false;
+  if (!$('sumText').value.trim()) $('sumText').placeholder = 'Không tạo được biên bản, thử lại.';
+});
+$('btnSummary').onclick = openSummary;
+$('saveSum').onclick = openSummary;
+$('sumClose').onclick = () => $('sumModal').classList.add('hidden');
+$('sumCopy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('sumText').value);
+    $('sumCopy').textContent = '✓ Đã chép';
+    setTimeout(() => ($('sumCopy').textContent = 'Sao chép'), 1500);
+  } catch {}
+};
+$('sumSave').onclick = async () => {
+  const t = $('sumText').value.trim();
+  if (!t) return;
+  const d = log[0]?.t || new Date();
+  const prof = profiles.find((p) => p.id === activeProfileId);
+  const name = `Bien-ban ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}${prof ? ' ' + prof.name : ''}.txt`;
+  try {
+    const file = await window.api.exportLog({ text: t.replace(/\n/g, '\r\n'), name });
+    if (file) showError('✓ Đã lưu biên bản: ' + file), setTimeout(hideError, 6000);
+  } catch (err) {
+    showError('Không lưu được: ' + cleanErr(err));
+  }
+};
 $('saveBtn').onclick = exportLog;
 $('saveClose').onclick = () => $('saveBar').classList.add('hidden');
 

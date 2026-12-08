@@ -13,6 +13,8 @@ const DEFAULTS = {
   sttLanguage: 'en',
   sttEngine: 'local', // 'local' = chạy trên máy (miễn phí) | 'deepgram' = dịch vụ online
   context: '',
+  glossary: '', // thuật ngữ riêng: mỗi dòng "term" hoặc "term = nghĩa tiếng Việt"
+  liveClient: true, // dịch tạm câu khách khi họ còn đang nói
   profiles: [], // [{ id, name, notes, folders: [] }] hồ sơ dự án / khách hàng
   activeProfile: '',
 };

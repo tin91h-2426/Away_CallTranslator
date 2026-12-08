@@ -67,6 +67,9 @@ select, input, textarea {
 @keyframes blink { 50% { opacity: 0; } }
 .interim { padding: 8px 12px 0; color: var(--muted); font-style: italic; font-size: 12.5px; min-height: 0; }
 .interim:not(:empty)::before { content: "🎧 "; }
+.interim.vi { padding-top: 2px; color: var(--text, #e6e6e6); opacity: .8; }
+.interim.vi:not(:empty)::before { content: "🇻🇳 "; }
+#sumText { width: 100%; box-sizing: border-box; min-height: 300px; }
 
 .sug {
   text-align: left; background: #0b2536; border: 1px solid #155e75; border-radius: 10px;

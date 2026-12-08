@@ -100,6 +100,12 @@ footer input { flex: 1; min-width: 0; }
 .dot.loading { background: var(--warn); animation: blink 1s infinite; }
 
 .sug-list { display: flex; flex-direction: column; gap: 10px; }
+.sug-history { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.sug-history .hist-label { font-size: 11px; color: var(--muted); margin: 2px 0; }
+.sug-history .sug { opacity: .6; padding: 6px 10px; }
+.sug-history .sug .en { font-size: 13px; }
+.sug-history .sug .vi { font-size: 11px; }
+.sug-history .sug:hover { opacity: .9; }
 button.mic { background: #14532d; border-color: #16a34a; font-weight: 600; white-space: nowrap; }
 button.mic.recording { background: var(--err); border-color: var(--err); color: white; animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { opacity: .7; } }

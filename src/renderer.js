@@ -176,31 +176,59 @@ function scrollConv() {
   $('conv').scrollTop = 0;
 }
 
-function renderSuggestions(list) {
+// Gợi ý trước (bị thay vì khách nói tiếp) không mất hẳn: giữ lại vài bộ gần nhất bên dưới.
+const MAX_SUG_HISTORY = 3;
+let sugHistory = []; // [{ id, list }], mới nhất ở đầu
+let curSugId = null;
+let curSugList = [];
+
+function sugButton(s, box) {
+  const b = document.createElement('button');
+  b.className = 'sug';
+  const en = document.createElement('div');
+  en.className = 'en';
+  en.textContent = s.en;
+  const vi = document.createElement('div');
+  vi.className = 'vi';
+  vi.textContent = s.vi;
+  b.append(en, vi);
+  if (s.src) {
+    const src = document.createElement('div');
+    src.className = 'src';
+    src.textContent = s.src;
+    b.appendChild(src);
+  }
+  b.onclick = async () => {
+    await navigator.clipboard.writeText(s.en).catch(() => {});
+    box.querySelectorAll('.sug').forEach((x) => x.classList.remove('copied'));
+    b.classList.add('copied');
+  };
+  return b;
+}
+
+function renderSuggestions(list, id) {
+  if (id !== curSugId) {
+    // khách đã nói câu mới: cất bộ gợi ý trước (nếu đã hiện ra gì đó) vào lịch sử, không xóa mất
+    if (curSugId !== null && curSugList.length) {
+      sugHistory.unshift({ id: curSugId, list: curSugList });
+      sugHistory = sugHistory.slice(0, MAX_SUG_HISTORY);
+    }
+    curSugId = id;
+  }
+  curSugList = list;
+
   const box = $('suggestions');
   box.innerHTML = '';
-  for (const s of list) {
-    const b = document.createElement('button');
-    b.className = 'sug';
-    const en = document.createElement('div');
-    en.className = 'en';
-    en.textContent = s.en;
-    const vi = document.createElement('div');
-    vi.className = 'vi';
-    vi.textContent = s.vi;
-    b.append(en, vi);
-    if (s.src) {
-      const src = document.createElement('div');
-      src.className = 'src';
-      src.textContent = s.src;
-      b.appendChild(src);
-    }
-    b.onclick = async () => {
-      await navigator.clipboard.writeText(s.en).catch(() => {});
-      box.querySelectorAll('.sug').forEach((x) => x.classList.remove('copied'));
-      b.classList.add('copied');
-    };
-    box.appendChild(b);
+  for (const s of list) box.appendChild(sugButton(s, box));
+
+  const hist = $('sugHistory');
+  hist.innerHTML = '';
+  for (const batch of sugHistory) {
+    const label = document.createElement('div');
+    label.className = 'hist-label';
+    label.textContent = 'Gợi ý trước:';
+    hist.appendChild(label);
+    for (const s of batch.list) hist.appendChild(sugButton(s, hist));
   }
 }
 
@@ -332,7 +360,7 @@ window.api.on('translation:delta', ({ id, delta }) => {
   if (e) e.vi += delta;
 });
 window.api.on('translation:done', ({ id }) => turns.get(id)?.classList.remove('pending'));
-window.api.on('suggestions', ({ list }) => renderSuggestions(list));
+window.api.on('suggestions', ({ id, list }) => renderSuggestions(list, id));
 
 $('btnStart').onclick = toggle;
 $('btnSettings').onclick = openSettings;
@@ -354,6 +382,10 @@ $('btnClear').onclick = () => {
   log = [];
   logById.clear();
   meLog = null;
+  sugHistory = [];
+  curSugId = null;
+  curSugList = [];
+  $('sugHistory').innerHTML = '';
   logChanged();
 };
 $('btnPin').onclick = async () => {

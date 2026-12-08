@@ -23,6 +23,11 @@ App Electron chạy cạnh cuộc gọi MS Teams (người dùng Việt, khách 
 - Card đồ hoạ: `main.js` `gpuWanted` (chỉ Windows, `settings.useGpu`): đọc tên card bằng PowerShell, chỉ card rời (NVIDIA/Radeon RX/Pro/Arc) mới thử; đặt `gpuState='trying'` trước khi nạp (app sập vì driver thì lần sau thành `bad`, tự bỏ qua card), nạp xong thành `ok`/`bad`. `stt-engine.js` `loadGpu` chạy Moonshine fp16 qua DirectML (`device:'dml'`); lỗi lúc nạp hoặc lúc nhận giọng đều quay về CPU q8. Chỉ Moonshine (nghe khách); Whisper tiếng Việt vẫn CPU. Cần `encoder/decoder_model_*_fp16.onnx` trong `scripts/download-models.js` (bộ cài to thêm khoảng 200 MB). Chưa thử được trên Windows thật.
 - `src/settings.js` – lưu cài đặt, key mã hoá bằng safeStorage.
 
+## Nguồn âm thanh của khung "Khách nói"
+- Trên Windows, `renderer.js` `loadSources()` chỉ đưa ra một lựa chọn: âm thanh hệ thống (loopback qua `getDisplayMedia`, tiếng khách phát ra loa/tai nghe qua Teams). KHÔNG liệt kê micro trong `#sourceSel` ở đây nữa: tránh người dùng lỡ chọn micro phòng, khiến giọng của chính họ bị dịch lẫn vào khung "Khách nói → Bản dịch".
+- Micro của người dùng chỉ được dùng riêng, chủ động, qua nút "🎤 Tôi nói" (ghi âm khi bấm, dừng khi bấm lại) — không liên quan tới khung bên trái.
+- macOS vẫn liệt kê thiết bị âm thanh vào (vì loopback ở macOS cần chọn thiết bị ảo như BlackHole từ danh sách microphone).
+
 ## Chạy từ mã nguồn
 `npm install && npm run models && npm start` (mô hình tải từ huggingface.co vào `models/`, đóng gói qua `extraResources`).
 `sharp` được thay bằng stub (`scripts/stub-sharp.js`, chạy ở postinstall).

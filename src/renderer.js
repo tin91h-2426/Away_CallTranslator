@@ -20,7 +20,14 @@ async function loadSources() {
   const previous = sel.value || localStorage.getItem('source');
   sel.innerHTML = '';
   if (platform === 'win32') {
-    sel.add(new Option('🔊 Âm thanh hệ thống (khuyên dùng)', SYSTEM_AUDIO));
+    // Trên Windows chỉ dùng âm thanh hệ thống (tiếng phát ra loa/tai nghe, tức giọng khách qua Teams):
+    // KHÔNG liệt kê micro ở đây, để khung "Khách nói → Bản dịch" không bao giờ dịch nhầm giọng của bạn.
+    // Micro của bạn chỉ được dùng riêng, khi bạn chủ động bấm nút "🎤 Tôi nói".
+    sel.add(new Option('🔊 Âm thanh hệ thống (chỉ giọng khách, không lấy micro của bạn)', SYSTEM_AUDIO));
+    sel.value = SYSTEM_AUDIO;
+    sel.disabled = true;
+    sel.title = 'Chỉ nghe âm thanh hệ thống (giọng khách qua Teams). Không có lựa chọn micro ở đây để tránh dịch nhầm giọng của bạn.';
+    return;
   }
   let devices = [];
   try {

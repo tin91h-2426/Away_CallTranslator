@@ -43,6 +43,10 @@ select, input, textarea {
 /* Hai cột: trái = khách nói + bản dịch, phải = gợi ý trả lời. Cửa sổ hẹp thì xếp dọc. */
 .cols { display: flex; gap: 10px; flex: 1; min-height: 0; }
 #convPanel, #sugPanel { flex: 1 1 0; min-width: 0; }
+#colsSplit { width: 10px; margin: 0 -5px; cursor: col-resize; position: relative; flex: 0 0 auto; z-index: 1; }
+#colsSplit::after { content: ""; position: absolute; left: 4px; top: 10%; bottom: 10%; width: 2px; border-radius: 2px; background: var(--line); }
+#colsSplit:hover::after, #colsSplit.active::after { background: var(--accent); }
+@media (max-width: 760px) { #colsSplit { display: none; } }
 @media (max-width: 760px) { .cols { flex-direction: column; } }
 .tools { display: flex; gap: 12px; align-items: center; }
 .tools button:disabled { opacity: .35; cursor: default; }

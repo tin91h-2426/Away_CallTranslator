@@ -257,6 +257,43 @@ async function saveSettings() {
   if (running) showError('Đã lưu. Bấm Dừng rồi Bắt đầu lại để áp dụng.');
 }
 
+// ---------- Kéo đổi độ rộng 2 cột ----------
+(() => {
+  const cols = document.querySelector('.cols');
+  const left = $('convPanel');
+  const split = $('colsSplit');
+  if (!cols || !left || !split) return;
+  // cột phải luôn flex-grow 1 (basis 0, theo CSS); chỉ đổi flex-grow của cột trái, basis cũng 0,
+  // để tỉ lệ ra đúng y hệt dù container rộng hẹp bao nhiêu, và áp lại sau khi tải trang không bị lệch.
+  const apply = (pct) => {
+    pct = Math.max(20, Math.min(80, pct));
+    left.style.flex = `${pct / (100 - pct)} 1 0`;
+  };
+  const saved = parseFloat(localStorage.getItem('ct.colsLeft'));
+  if (saved >= 20 && saved <= 80) apply(saved);
+  let dragging = false;
+  split.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    split.classList.add('active');
+    split.setPointerCapture(e.pointerId);
+  });
+  split.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const r = cols.getBoundingClientRect();
+    apply(((e.clientX - r.left) / r.width) * 100);
+  });
+  const stop = () => {
+    if (!dragging) return;
+    dragging = false;
+    split.classList.remove('active');
+    const r = cols.getBoundingClientRect();
+    const pct = (left.getBoundingClientRect().width / r.width) * 100;
+    localStorage.setItem('ct.colsLeft', pct.toFixed(1));
+  };
+  split.addEventListener('pointerup', stop);
+  split.addEventListener('pointercancel', stop);
+})();
+
 // ---------- Sự kiện ----------
 
 window.api.on('status', setStatus);

@@ -17,7 +17,7 @@ App Electron chạy cạnh cuộc gọi MS Teams (người dùng Việt, khách 
 - Dịch ngay khi khách còn nói: `main.js` `clientInterim` (chữ tạm từ bộ nhận giọng, tối đa 1 lần/1,5 s, ≥4 từ) → `assistant.translateClientLive` → sự kiện `translation:interim` (dòng `#interimVi`); câu chốt (`handleUtterance`/`process`) huỷ và thay bản tạm. Tắt được ở Cài đặt (`liveClient`).
 - Thuật ngữ riêng: `settings.glossary` (mỗi dòng `từ` hoặc `từ = nghĩa`) → `glossBlock` trong mọi prompt của `ai.js` và `keyterm` của Deepgram.
 - Biên bản: nút 📝 (`#btnSummary`, `#saveSum`) → IPC `meeting:summary` → `assistant.summarize` (model chính) stream `summary:delta`/`summary:done` vào modal `#sumModal` (sao chép / lưu file).
-- Bộ nhận giọng có 3 chế độ (`settings.sttEngine`): `local` (Moonshine trên máy, mặc định), `groq` (`src/groq-stt.js`: kế thừa `LocalSTT`, gửi từng đoạn WAV lên Groq Whisper-large-v3-turbo; không có chữ chạy tạm nên cũng không có dịch tạm của khách; đoạn cắt 4–9 s để vừa hạn mức miễn phí; 429 thì thử lại một lần), `deepgram` (streaming, tính phí). Thuật ngữ riêng được đưa vào `prompt` của Groq.
+- Bộ nhận giọng có 3 chế độ (`settings.sttEngine`): `local` (Moonshine trên máy, mặc định), `groq` (`src/groq-stt.js`: kế thừa `LocalSTT`, gửi từng đoạn WAV lên Groq Whisper-large-v3-turbo; không có chữ chạy tạm nên cũng không có dịch tạm của khách; đoạn cắt 4–9 s để vừa hạn mức miễn phí; 429 thì thử lại một lần, vẫn lỗi/hết hạn mức/mất mạng thì tự chuyển sang bộ nhận giọng trên máy qua `getLocalHost`, 2 phút sau thử Groq lại; lỗi key thì ở máy cả phiên), `deepgram` (streaming, tính phí). Thuật ngữ riêng được đưa vào `prompt` của Groq.
 - `src/settings.js` – lưu cài đặt, key mã hoá bằng safeStorage.
 
 ## Chạy từ mã nguồn

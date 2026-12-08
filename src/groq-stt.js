@@ -26,16 +26,50 @@ function wav16k(audio) {
 }
 
 class GroqSTT extends LocalSTT {
-  constructor({ apiKey, language = 'en', prompt = '' }) {
+  constructor({ apiKey, language = 'en', prompt = '', getLocalHost }) {
     super({ modelDir: null });
+    this.getLocalHost = getLocalHost; // trả về bộ nhận giọng trên máy dùng khi Groq hết hạn mức
+    this.cooldownUntil = 0;
+    this.warned = false;
     this.apiKey = apiKey;
     this.language = (language || 'en').split('-')[0];
     this.prompt = prompt; // thuật ngữ riêng: Whisper dùng để nhận đúng từ lạ
-    this.interimEvery = Infinity; // không gọi nhận giọng tạm: tiết kiệm hạn mức
-    this.softCutSec = 4;
-    this.maxSegmentSec = 9;
+    this.setLocalMode(false);
     // thay bộ nhận giọng trên máy bằng gọi Groq
     this.host = { ready: true, start: async () => {}, destroy() {}, transcribe: (audio) => this.call(audio) };
+  }
+
+  // false = dùng Groq (không chữ tạm, đoạn dài hơn để tiết kiệm hạn mức); true = nhận giọng trên máy như bình thường
+  setLocalMode(local) {
+    this.localMode = local;
+    this.interimEvery = local ? 1200 : Infinity;
+    this.softCutSec = local ? 3 : 4;
+    this.maxSegmentSec = local ? 7 : 9;
+  }
+
+  async localCall(audio) {
+    try {
+      const host = this.getLocalHost();
+      if (!host.ready) await host.start();
+      return await host.transcribe(audio);
+    } catch (err) {
+      return { text: '', error: 'Nhận giọng trên máy lỗi: ' + (err.message || err) };
+    }
+  }
+
+  // Groq hết hạn mức / lỗi key / mất mạng -> tự chuyển sang nhận giọng trên máy (hết hạn mức theo phút thì sau 2 phút thử Groq lại)
+  async call(audio) {
+    if (Date.now() < this.cooldownUntil) return this.localCall(audio);
+    if (this.localMode) this.setLocalMode(false);
+    const r = await this.groqCall(audio);
+    if (!r.fallback) return r;
+    this.cooldownUntil = Date.now() + (r.fallback === 'key' ? 3600e3 * 24 : 120e3);
+    this.setLocalMode(true);
+    if (!this.warned || r.fallback === 'key') {
+      this.warned = true;
+      this.emit('error', r.error + ' Đã tự chuyển sang nhận giọng trên máy.');
+    }
+    return this.localCall(audio);
   }
 
   async connect() {
@@ -44,7 +78,7 @@ class GroqSTT extends LocalSTT {
     this.emit('status', 'listening');
   }
 
-  async call(audio, retry = true) {
+  async groqCall(audio, retry = true) {
     try {
       const form = new FormData();
       form.append('file', new Blob([wav16k(audio)], { type: 'audio/wav' }), 'a.wav');
@@ -57,17 +91,18 @@ class GroqSTT extends LocalSTT {
       if (res.status === 429 && retry) {
         const wait = Math.min(8, Number(res.headers.get('retry-after')) || 3);
         await new Promise((r) => setTimeout(r, wait * 1000));
-        return this.call(audio, false);
+        return this.groqCall(audio, false);
       }
       if (!res.ok) {
         const t = await res.text().catch(() => '');
-        const why = res.status === 401 ? 'Groq API key không hợp lệ.' : res.status === 429 ? 'Groq hết hạn mức miễn phí, chờ một lúc hoặc đổi sang chạy trên máy.' : `Groq lỗi ${res.status}: ${t.slice(0, 120)}`;
-        return { text: '', error: why };
+        const why = res.status === 401 ? 'Groq API key không hợp lệ.' : res.status === 429 ? 'Groq hết hạn mức miễn phí.' : `Groq lỗi ${res.status}: ${t.slice(0, 120)}`;
+        const fallback = res.status === 401 || res.status === 403 ? 'key' : res.status === 429 || res.status >= 500 ? 'quota' : '';
+        return { text: '', error: why, fallback };
       }
       const j = await res.json();
       return { text: (j.text || '').trim() };
     } catch (err) {
-      return { text: '', error: 'Không nối được Groq: ' + (err.message || err) };
+      return { text: '', error: 'Không nối được Groq: ' + (err.message || err), fallback: 'quota' };
     }
   }
 }

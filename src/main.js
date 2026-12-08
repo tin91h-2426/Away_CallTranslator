@@ -191,7 +191,12 @@ ipcMain.handle('session:start', async () => {
     dg = new DeepgramStream({ apiKey: cfg.deepgramKey, language: cfg.sttLanguage || 'en', keyterms });
   } else if (useGroq) {
     const terms = (cfg.glossary || '').split('\n').map((l) => l.split('=')[0].trim()).filter(Boolean);
-    dg = new GroqSTT({ apiKey: cfg.groqKey, language: cfg.sttLanguage || 'en', prompt: terms.length ? 'Terms: ' + terms.join(', ') + '.' : '' });
+    dg = new GroqSTT({ apiKey: cfg.groqKey, language: cfg.sttLanguage || 'en', prompt: terms.length ? 'Terms: ' + terms.join(', ') + '.' : '',
+      getLocalHost: () => {
+        if (!localStt) localStt = new LocalSTT({ modelDir: MODEL_DIR });
+        return localStt.host;
+      },
+    });
   } else {
     if (!localStt) localStt = new LocalSTT({ modelDir: MODEL_DIR });
     dg = localStt;

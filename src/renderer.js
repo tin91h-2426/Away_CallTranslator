@@ -108,6 +108,7 @@ async function toggle() {
     await window.api.stop();
     setRunningUI(false);
     if (log.length) showSaveBar();
+    offerUpdate();
     return;
   }
   $('saveBar').classList.add('hidden');
@@ -995,6 +996,7 @@ function renderUpdate() {
     case 'ready':
       updDismissed = false;
       show(`✅ Bản ${upd.newVersion} đã sẵn sàng.`, true);
+      offerUpdate();
       break;
     case 'latest':
       if (updManual) show(`✓ Bạn đang dùng bản mới nhất (${upd.version}).`);
@@ -1012,6 +1014,20 @@ function renderUpdate() {
       bar.classList.add('hidden');
   }
 }
+
+// Mở app mà có bản mới đã tải xong: hiện hộp thông báo (không chen ngang khi đang nghe cuộc gọi: chờ lúc Dừng)
+let updOffered = '';
+function offerUpdate() {
+  if (upd.state !== 'ready' || updOffered === upd.newVersion) return;
+  if (running) return;
+  updOffered = upd.newVersion;
+  $('updModalText').textContent = `Bản ${upd.newVersion} đã tải xong (bạn đang dùng ${upd.version || 'bản cũ'}). Bấm cập nhật để cài ngay, app tự mở lại. Hoặc để sau: lần tắt app tiếp theo sẽ tự cài.`;
+  $('updModalNotes').textContent = (upd.notes || '').slice(0, 1200);
+  $('updModalNotes').classList.toggle('hidden', !upd.notes);
+  $('updModal').classList.remove('hidden');
+}
+$('updLater').onclick = () => $('updModal').classList.add('hidden');
+$('updNow').onclick = () => window.api.updateInstall();
 
 window.api.on('update:state', (st) => {
   upd = st;

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <title>Câu hay dùng – Call Translator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="phr-top">
+    <input id="phrSearch" type="text" placeholder="Tìm câu… (VD: đợi, xong, nhắc lại)" />
+    <button id="phrPin" class="icon" title="Ghim: luôn nổi trên các cửa sổ khác (để xem khi đang ở Teams)">📌</button>
+  </div>
+  <div id="phrList" class="phr-list"></div>
+  <div class="phr-add">
+    <input id="phrEn" type="text" placeholder="Thêm câu của bạn (tiếng Anh)" />
+    <input id="phrVi" type="text" placeholder="Nghĩa tiếng Việt (tuỳ chọn)" />
+    <button id="phrAdd">Thêm</button>
+  </div>
+  <script src="phrases.js"></script>
+  <script src="phrases-win.js"></script>
+</body>
+</html>

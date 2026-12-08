@@ -640,70 +640,8 @@ $('sumMail').onclick = async () => {
   setTimeout(hideError, 8000);
 };
 
-// Câu hay dùng (có sẵn + câu của bạn, lưu trên máy)
-let myPhrases = [];
-try {
-  myPhrases = JSON.parse(localStorage.getItem('ct.phrases') || '[]');
-} catch {}
-const savePhrases = () => localStorage.setItem('ct.phrases', JSON.stringify(myPhrases));
-function norm(s) {
-  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
-}
-function renderPhrases() {
-  const q = norm($('phrSearch').value.trim());
-  const box = $('phrList');
-  box.innerHTML = '';
-  const groups = [...(myPhrases.length ? [['⭐ Câu của tôi', myPhrases, true]] : []), ...window.PHRASES.map(([t, l]) => [t, l, false])];
-  for (const [title, list, mine] of groups) {
-    const items = list.map((p, i) => [p, i]).filter(([p]) => !q || norm(p[0] + ' ' + p[1]).includes(q));
-    if (!items.length) continue;
-    const h = document.createElement('h4');
-    h.textContent = title;
-    box.appendChild(h);
-    for (const [p, i] of items) {
-      const b = document.createElement('button');
-      b.className = 'sug';
-      b.innerHTML = '<div class="en"></div><div class="vi"></div>';
-      b.querySelector('.en').textContent = p[0];
-      b.querySelector('.vi').textContent = p[1] || '';
-      if (mine) {
-        const x = document.createElement('span');
-        x.className = 'del';
-        x.textContent = '✕ xoá';
-        x.onclick = (e) => {
-          e.stopPropagation();
-          myPhrases.splice(i, 1);
-          savePhrases();
-          renderPhrases();
-        };
-        b.appendChild(x);
-      }
-      b.onclick = async () => {
-        await navigator.clipboard.writeText(p[0]).catch(() => {});
-        box.querySelectorAll('.sug').forEach((e) => e.classList.remove('copied'));
-        b.classList.add('copied');
-      };
-      box.appendChild(b);
-    }
-  }
-  if (!box.children.length) box.innerHTML = '<div class="empty">Không có câu nào khớp.</div>';
-}
-$('btnPhrases').onclick = () => {
-  $('phrSearch').value = '';
-  renderPhrases();
-  $('phrModal').classList.remove('hidden');
-  $('phrSearch').focus();
-};
-$('phrSearch').oninput = renderPhrases;
-$('phrClose').onclick = () => $('phrModal').classList.add('hidden');
-$('phrAdd').onclick = () => {
-  const en = $('phrEn').value.trim();
-  if (!en) return;
-  myPhrases.unshift([en, $('phrVi').value.trim()]);
-  savePhrases();
-  $('phrEn').value = $('phrVi').value = '';
-  renderPhrases();
-};
+// Câu hay dùng: mở cửa sổ riêng (phrases.html)
+$('btnPhrases').onclick = () => window.api.openPhrases();
 
 // Hỏi nhanh tài liệu dự án
 let askBusy = false;

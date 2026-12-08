@@ -93,7 +93,38 @@ function createWindow() {
   // Chỉ khi người dùng bấm ghim 📌 thì cửa sổ mới luôn nổi; mặc định là cửa sổ thường (bấm biểu tượng ở thanh taskbar thì lên trước, chọn app khác thì app đó lên trước)
   if (settings.getFull().pinned) win.setAlwaysOnTop(true, 'floating');
   win.loadFile(path.join(__dirname, 'index.html'));
+  win.on('closed', () => {
+    if (phrWin && !phrWin.isDestroyed()) phrWin.close(); // đóng cửa sổ chính thì cửa sổ câu hay dùng đóng theo
+  });
 }
+
+// Cửa sổ riêng "Câu hay dùng": có nút thu nhỏ / phóng to / đóng như cửa sổ thường, kéo đi đâu cũng được, mở lại thì đưa cửa sổ cũ lên
+let phrWin = null;
+ipcMain.handle('phrases:open', () => {
+  if (phrWin && !phrWin.isDestroyed()) {
+    if (phrWin.isMinimized()) phrWin.restore();
+    phrWin.focus();
+    return true;
+  }
+  phrWin = new BrowserWindow({
+    width: 520,
+    height: 700,
+    minWidth: 300,
+    minHeight: 260,
+    title: 'Câu hay dùng – Call Translator',
+    backgroundColor: '#0f172a',
+    autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'phrases-preload.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  phrWin.loadFile(path.join(__dirname, 'phrases.html'));
+  phrWin.on('closed', () => (phrWin = null));
+  return true;
+});
+ipcMain.handle('phrases:pin', (_e, on) => {
+  if (!phrWin || phrWin.isDestroyed()) return false;
+  phrWin.setAlwaysOnTop(!!on, 'floating');
+  return phrWin.isAlwaysOnTop();
+});
 
 app.whenReady().then(() => {
   // Khi trang gọi getDisplayMedia: trả về màn hình chính + âm thanh hệ thống (loopback, Windows)

@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('api', {
   updateCheck: () => ipcRenderer.invoke('update:check'),
   updateInstall: () => ipcRenderer.invoke('update:install'),
   manual: (text) => ipcRenderer.invoke('conversation:manual', text),
+  openPhrases: () => ipcRenderer.invoke('phrases:open'),
   replay: () => ipcRenderer.invoke('audio:replay'),
   askDocs: (q) => ipcRenderer.invoke('doc:ask', q),
   exportWord: (d) => ipcRenderer.invoke('export:word', d),

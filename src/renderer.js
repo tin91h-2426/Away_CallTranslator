@@ -106,8 +106,10 @@ function stopAudio() {
 }
 
 // ---------- Bản quyền: 30 ngày dùng thử, sau đó cần khoá để Bắt đầu nghe ----------
-// Khoá ký ECDSA P-256 ngoại tuyến, định dạng CT1-<payload>.<chữ ký>; nửa bí mật do chủ app giữ
-// (calltranslator-private-key.json, không có trong repo), tạo khoá bằng tools/keygen.html.
+// Khoá ký ECDSA P-256 ngoại tuyến, định dạng CT1-<payload mã hoá>.<chữ ký>; nửa bí mật ECDSA do
+// chủ app giữ (calltranslator-private-key.json, không có trong repo), tạo khoá bằng tools/keygen.html.
+// Payload (tên khách, hạn dùng…) còn được mã hoá AES-GCM trước khi ký, để dán khoá vào không ai
+// giải mã base64 đọc thẳng được nội dung (chỉ không tự tạo được khoá giả, vẫn nhờ chữ ký ECDSA).
 const TRIAL_DAYS = 30;
 const LIC_PUB = {
   key_ops: ['verify'],
@@ -117,6 +119,7 @@ const LIC_PUB = {
   y: 'TyeGOB2l02ZOnKpWTOCIOThcl0uEm8QmfxYZ-syoQoY',
   crv: 'P-256',
 };
+const LIC_AES = { key_ops: ['encrypt', 'decrypt'], ext: true, alg: 'A256GCM', kty: 'oct', k: 'OVmCtDrWz3L1wCQ1-b0nWZ_AYQNEcq-NBlE3aA53-eE' };
 const LIC = { who: null, exp: null, ok: false, left: TRIAL_DAYS, id: null };
 const licB64d = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 async function licReadKey(k) {
@@ -124,9 +127,13 @@ async function licReadKey(k) {
     k = String(k || '').replace(/\s+/g, '');
     if (k.slice(0, 4) !== 'CT1-') return null;
     const [pl, sg] = k.slice(4).split('.');
-    const data = licB64d(pl);
-    const key = await crypto.subtle.importKey('jwk', LIC_PUB, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-    if (!(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, licB64d(sg), data))) return null;
+    const blob = licB64d(pl);
+    const pub = await crypto.subtle.importKey('jwk', LIC_PUB, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    if (!(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, licB64d(sg), blob))) return null;
+    const iv = blob.slice(0, 12);
+    const ct = blob.slice(12);
+    const aes = await crypto.subtle.importKey('jwk', LIC_AES, { name: 'AES-GCM' }, false, ['decrypt']);
+    const data = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aes, ct);
     const o = JSON.parse(new TextDecoder().decode(data));
     return o && typeof o.n === 'string' ? o : null;
   } catch {

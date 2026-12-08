@@ -44,12 +44,19 @@ tr.exp td{color:#d42a20}tr.soon td{color:#b36b00}td button{margin:0;padding:2px 
 </fieldset>
 <script>
 const $=s=>document.querySelector(s);let prv=null;
+// Payload (tên khách, hạn dùng…) được mã hoá AES-GCM rồi mới ký ECDSA, để dán khoá vào không ai
+// giải mã base64 đọc thẳng được nội dung; khoá AES này phải khớp LIC_AES trong src/renderer.js.
+const AES_JWK={key_ops:['encrypt','decrypt'],ext:true,alg:'A256GCM',kty:'oct',k:'OVmCtDrWz3L1wCQ1-b0nWZ_AYQNEcq-NBlE3aA53-eE'};
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 $('#f').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{prv=await crypto.subtle.importKey('jwk',JSON.parse(await f.text()),{name:'ECDSA',namedCurve:'P-256'},false,['sign']);$('#ks').textContent='Đã nạp khoá bí mật.';$('#ks').className='ok';}
   catch(x){prv=null;$('#ks').textContent='Tệp này không phải khoá bí mật của Call Translator.';$('#ks').className='bad';}};
 $('#go').onclick=async()=>{const n=$('#n').value.trim(),m=$('#msg');m.className='bad';if(!prv){m.textContent='Chưa chọn tệp khoá bí mật.';return;}if(!n){m.textContent='Chưa nhập tên khách hàng.';return;}
-  const pl=new TextEncoder().encode(JSON.stringify({n,e:$('#e').value||null,i:$('#i').value.trim()||null}));
-  const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},prv,pl);$('#out').value='CT1-'+b64(pl)+'.'+b64(sig);m.className='ok';m.textContent='Đã tạo khoá cho '+n+'.';
+  const json=new TextEncoder().encode(JSON.stringify({n,e:$('#e').value||null,i:$('#i').value.trim()||null}));
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const aes=await crypto.subtle.importKey('jwk',AES_JWK,{name:'AES-GCM'},false,['encrypt']);
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},aes,json));
+  const blob=new Uint8Array(iv.length+ct.length);blob.set(iv);blob.set(ct,iv.length);
+  const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},prv,blob);$('#out').value='CT1-'+b64(blob)+'.'+b64(sig);m.className='ok';m.textContent='Đã tạo khoá cho '+n+'.';
   const L=led();L.push({i:$('#i').value.trim(),n,d:today(),e:$('#e').value||'',c:$('#c').value.trim(),k:$('#out').value});save(L);$('#i').value=nextNo();$('#c').value='';};
 $('#cp').onclick=async()=>{const t=$('#out').value;if(!t)return;try{await navigator.clipboard.writeText(t);}catch(x){$('#out').select();document.execCommand('copy');}$('#msg').className='ok';$('#msg').textContent='Đã chép khoá.';};
 const LK='ctkeygen.ledger',led=()=>{try{return JSON.parse(localStorage.getItem(LK))||[];}catch(x){return [];}},save=L=>{localStorage.setItem(LK,JSON.stringify(L));draw();};

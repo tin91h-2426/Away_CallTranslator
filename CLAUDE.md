@@ -64,7 +64,8 @@ Các máy đã cài tự cập nhật khi mở app.
 
 ## Bản quyền
 - 30 ngày dùng thử tính từ `localStorage['ct.t0']` (đặt lần đầu mở app); hết hạn mà chưa có khoá thì nút "▶ Bắt đầu nghe" (`toggle()` trong `renderer.js`) bị chặn, tự mở Cài đặt và báo lỗi — không giới hạn gì khác (vẫn xem/sửa Cài đặt, Câu hay dùng… bình thường).
-- Khoá dạng `CT1-<payload>.<chữ ký>`, ký ECDSA P-256 ngoại tuyến (y hệt cách của BSTpdf); `LIC_PUB` trong `renderer.js` là nửa công khai. Nửa bí mật (`calltranslator-private-key.json`) do chủ dự án giữ, không bao giờ đưa vào repo. Tạo khoá bằng `tools/keygen.html` (không nằm trong bản cài, không đưa vào `tools/obf.js`).
+- Khoá dạng `CT1-<payload mã hoá>.<chữ ký>`, ký ECDSA P-256 ngoại tuyến (y hệt cách của BSTpdf); `LIC_PUB` trong `renderer.js` là nửa công khai ECDSA. Nửa bí mật ECDSA (`calltranslator-private-key.json`) do chủ dự án giữ, không bao giờ đưa vào repo. Tạo khoá bằng `tools/keygen.html` (không nằm trong bản cài, không đưa vào `tools/obf.js`).
+- Khác BSTpdf: payload (tên khách, hạn dùng, số khoá) còn được **mã hoá AES-GCM** trước khi ký (khoá đối xứng `LIC_AES`, nhúng sẵn trong cả `renderer.js` và `keygen.html`, phải khớp nhau) — dán khoá vào giải mã base64 trực tiếp chỉ ra chuỗi byte ngẫu nhiên, không đọc được tên khách/hạn dùng; vẫn không tự tạo được khoá giả vì còn phải qua chữ ký ECDSA.
 - UI: mục "Bản quyền" trong Cài đặt (`#licStatus`, `#licKey`, `#licActivate`/`#licRemove` trong `index.html`; `licLoad()`/`licFree()`/`renderLicStatus()` trong `renderer.js`) — dán khoá, bấm Kích hoạt; trạng thái lưu ở `localStorage['ct.lic']`.
 - Khác BSTpdf: Call Translator không có bản web (chỉ chạy qua Electron), nên không cần phân biệt `DESK`/web — luôn áp dụng.
 

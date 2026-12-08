@@ -19,9 +19,12 @@ const PREROLL_CHUNKS = 3; // giữ lại ~300 ms trước khi phát hiện tiế
 class LocalSTT extends EventEmitter {
   constructor({ modelDir }) {
     super();
-    this.host = new EngineHost({ modelDir, modelId: 'onnx-community/moonshine-base-ONNX' });
+    this.host = modelDir ? new EngineHost({ modelDir, modelId: 'onnx-community/moonshine-base-ONNX' }) : null;
     this.busy = false;
     this.finalQueue = [];
+    this.interimEvery = INTERIM_EVERY_MS; // các lớp con (Groq) đổi được
+    this.softCutSec = SOFT_CUT_SEC;
+    this.maxSegmentSec = MAX_SEGMENT_SEC;
     this.resetVad();
   }
 
@@ -100,10 +103,10 @@ class LocalSTT extends EventEmitter {
       this.silenceMs += ms;
     }
 
-    const endSilence = this.segSamples >= SOFT_CUT_SEC * SR ? SOFT_CUT_SILENCE_MS : SILENCE_END_MS;
-    if (this.silenceMs >= endSilence || this.segSamples >= MAX_SEGMENT_SEC * SR) {
+    const endSilence = this.segSamples >= this.softCutSec * SR ? SOFT_CUT_SILENCE_MS : SILENCE_END_MS;
+    if (this.silenceMs >= endSilence || this.segSamples >= this.maxSegmentSec * SR) {
       this.endSegment();
-    } else if (this.sinceInterim >= INTERIM_EVERY_MS && !this.busy) {
+    } else if (this.sinceInterim >= this.interimEvery && !this.busy) {
       this.sinceInterim = 0;
       this.runInterim();
     }

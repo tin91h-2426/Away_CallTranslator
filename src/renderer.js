@@ -214,6 +214,9 @@ async function openSettings() {
   $('setDeepgram').value = '';
   $('setAnthropic').value = '';
   $('dgSet').textContent = s.deepgramKeySet ? '✓ đã lưu' : '';
+  $('setGroq').value = '';
+  $('gqSet').textContent = s.groqKeySet ? '✓ đã lưu' : '';
+  $('groqBox').classList.toggle('hidden', s.sttEngine !== 'groq');
   $('anSet').textContent = s.anthropicKeySet ? '✓ đã lưu' : '';
   $('setModel').value = s.model;
   $('setTranslateModel').value = s.translateModel || 'claude-haiku-5-5';
@@ -229,6 +232,7 @@ async function openSettings() {
 async function saveSettings() {
   await window.api.saveSettings({
     deepgramKey: $('setDeepgram').value,
+    groqKey: $('setGroq').value,
     anthropicKey: $('setAnthropic').value,
     model: $('setModel').value,
     translateModel: $('setTranslateModel').value,
@@ -276,7 +280,10 @@ $('btnStart').onclick = toggle;
 $('btnSettings').onclick = openSettings;
 $('btnCancel').onclick = () => $('settingsModal').classList.add('hidden');
 $('btnSave').onclick = saveSettings;
-$('setEngine').onchange = () => $('dgBox').classList.toggle('hidden', $('setEngine').value !== 'deepgram');
+$('setEngine').onchange = () => {
+  $('dgBox').classList.toggle('hidden', $('setEngine').value !== 'deepgram');
+  $('groqBox').classList.toggle('hidden', $('setEngine').value !== 'groq');
+};
 $('btnClear').onclick = () => {
   if (log.length && !exported && !confirm('Cuộc họp này chưa được lưu. Xoá luôn nội dung?')) return;
   $('conv').innerHTML = '';

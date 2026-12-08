@@ -38,11 +38,12 @@ app.on('second-instance', () => {
   }
 });
 
-let settings, DeepgramStream, LocalSTT, Assistant, EngineHost, loadKnowledge;
+let settings, DeepgramStream, LocalSTT, GroqSTT, Assistant, EngineHost, loadKnowledge;
 try {
   settings = require('./settings');
   ({ DeepgramStream } = require('./deepgram'));
   ({ LocalSTT } = require('./local-stt'));
+  ({ GroqSTT } = require('./groq-stt'));
   ({ Assistant } = require('./ai'));
   ({ EngineHost } = require('./engine-host'));
   ({ loadKnowledge } = require('./knowledge'));
@@ -173,7 +174,9 @@ ipcMain.handle('session:start', async () => {
   const cfg = settings.getFull();
   if (!cfg.anthropicKey) throw new Error('Chưa nhập Anthropic API key (bấm ⚙️ Cài đặt).');
   const useDeepgram = cfg.sttEngine === 'deepgram';
+  const useGroq = cfg.sttEngine === 'groq';
   if (useDeepgram && !cfg.deepgramKey) throw new Error('Chưa nhập Deepgram API key (bấm ⚙️ Cài đặt).');
+  if (useGroq && !cfg.groqKey) throw new Error('Chưa nhập Groq API key (bấm ⚙️ Cài đặt).');
 
   stopSession();
   assistant = newAssistant(cfg);
@@ -186,6 +189,9 @@ ipcMain.handle('session:start', async () => {
       .map((l) => l.split('=')[0].trim())
       .filter(Boolean);
     dg = new DeepgramStream({ apiKey: cfg.deepgramKey, language: cfg.sttLanguage || 'en', keyterms });
+  } else if (useGroq) {
+    const terms = (cfg.glossary || '').split('\n').map((l) => l.split('=')[0].trim()).filter(Boolean);
+    dg = new GroqSTT({ apiKey: cfg.groqKey, language: cfg.sttLanguage || 'en', prompt: terms.length ? 'Terms: ' + terms.join(', ') + '.' : '' });
   } else {
     if (!localStt) localStt = new LocalSTT({ modelDir: MODEL_DIR });
     dg = localStt;

@@ -6,12 +6,13 @@ const path = require('path');
 
 const DEFAULTS = {
   deepgramKey: '',
+  groqKey: '',
   anthropicKey: '',
   model: 'claude-opus-5-5',
   pinned: false, // ghim luôn nổi trên cùng: mặc định tắt, cửa sổ hoạt động như app bình thường
   translateModel: 'claude-haiku-5-5', // dịch câu khách nói: model nhanh
   sttLanguage: 'en',
-  sttEngine: 'local', // 'local' = chạy trên máy (miễn phí) | 'deepgram' = dịch vụ online
+  sttEngine: 'local', // 'local' = chạy trên máy (miễn phí) | 'groq' = Groq online (có gói miễn phí) | 'deepgram' = dịch vụ online
   context: '',
   glossary: '', // thuật ngữ riêng: mỗi dòng "term" hoặc "term = nghĩa tiếng Việt"
   liveClient: true, // dịch tạm câu khách khi họ còn đang nói
@@ -19,7 +20,7 @@ const DEFAULTS = {
   activeProfile: '',
 };
 
-const SECRET_FIELDS = ['deepgramKey', 'anthropicKey'];
+const SECRET_FIELDS = ['deepgramKey', 'groqKey', 'anthropicKey'];
 
 function file() {
   return path.join(app.getPath('userData'), 'settings.json');

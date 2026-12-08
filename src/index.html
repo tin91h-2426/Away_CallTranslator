@@ -102,8 +102,14 @@
       <label>Bộ nhận giọng nói</label>
       <select id="setEngine">
         <option value="local">Chạy trên máy: miễn phí, không cần key (khuyên dùng)</option>
-        <option value="deepgram">Deepgram online: cần thêm key Deepgram</option>
+        <option value="groq">Groq online: nhanh và chính xác hơn, có gói miễn phí (cần key Groq)</option>
+        <option value="deepgram">Deepgram online: cần thêm key Deepgram (tính phí)</option>
       </select>
+      <div id="groqBox" class="col hidden">
+        <label>Groq API key <small id="gqSet"></small></label>
+        <input id="setGroq" type="password" placeholder="Dán key Groq (để trống = giữ key cũ). Lấy miễn phí ở console.groq.com" />
+        <small class="kstatus">Âm thanh cuộc họp được gửi lên Groq để nhận giọng. Gói miễn phí có giới hạn số lần gọi mỗi phút/ngày; hết thì app báo, đổi lại "Chạy trên máy" là dùng tiếp. Chế độ này không có chữ chạy tạm.</small>
+      </div>
       <div id="dgBox" class="col hidden">
         <label>Deepgram API key <small id="dgSet"></small></label>
         <input id="setDeepgram" type="password" placeholder="Dán key Deepgram (để trống = giữ key cũ)" />

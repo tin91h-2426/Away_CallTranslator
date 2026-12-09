@@ -958,6 +958,7 @@ let profiles = [];
 let activeProfileId = '';
 let editing = null; // hồ sơ đang sửa trong bảng
 let kStats = null;
+let useDocs = true; // settings.useDocs: AI có đọc tài liệu dự án không
 
 function newId() {
   return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -1073,9 +1074,27 @@ function renderKStatus(progress) {
     return;
   }
   el.innerHTML = '';
-  const a = document.createElement('a');
+  const tg = document.createElement('button');
+  tg.type = 'button';
+  tg.id = 'kToggle';
+  tg.className = 'ktoggle' + (useDocs ? ' on' : '');
+  tg.textContent = useDocs ? 'Tài liệu: BẬT' : 'Tài liệu: TẮT';
+  tg.title = useDocs
+    ? 'AI đang đọc tài liệu dự án ở mỗi lần gợi ý / hỏi nhanh / biên bản (tốn token). Bấm để tắt.'
+    : 'AI không đọc tài liệu dự án, chỉ dùng ghi chú của hồ sơ (đỡ tốn token). Bấm để bật.';
+  tg.onclick = async () => {
+    useDocs = !useDocs;
+    renderKStatus();
+    await window.api.saveSettings({ useDocs });
+  };
+  el.appendChild(tg);
   const tk = kStats.approxTokens < 1000 ? '<1k' : '~' + Math.round(kStats.approxTokens / 1000) + 'k';
-  a.textContent = `📚 AI đang dùng ${kStats.files} file (${tk} token) · bấm để xem`;
+  if (!useDocs) {
+    el.append(` 📕 AI không đọc ${kStats.files} file tài liệu (${tk} token), chỉ dùng ghi chú`);
+    return;
+  }
+  const a = document.createElement('a');
+  a.textContent = ` 📚 AI đang dùng ${kStats.files} file (${tk} token) · bấm để xem`;
   a.onclick = openFiles;
   el.appendChild(a);
   if (kStats.skipped.length) el.append(` · bỏ qua ${kStats.skipped.length}`);
@@ -1212,6 +1231,7 @@ $('updateClose').onclick = () => {
   $('btnPin').classList.toggle('active', !!s.pinned);
   profiles = s.profiles || [];
   activeProfileId = s.activeProfile || '';
+  useDocs = s.useDocs !== false;
   renderProfileSelect();
   const ks = await window.api.projectStatus();
   if (ks.profileId === activeProfileId) kStats = ks.stats;

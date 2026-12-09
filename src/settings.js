@@ -22,6 +22,7 @@ const DEFAULTS = {
   sttAutoMigrated: false,
   gpuState: 'auto', // 'auto' | 'trying' (đang thử, nếu app sập giữa chừng thì lần sau thành 'bad') | 'ok' | 'bad'
   liveClient: true, // dịch tạm câu khách khi họ còn đang nói
+  useDocs: true, // gửi nội dung thư mục tài liệu dự án cho AI (tắt = chỉ gửi ghi chú, đỡ tốn token)
   profiles: [], // [{ id, name, notes, folders: [] }] hồ sơ dự án / khách hàng
   activeProfile: '',
 };

@@ -1,6 +1,6 @@
 {
   "name": "call-translator",
-  "version": "1.4.16",
+  "version": "1.4.17",
   "description": "Cửa sổ nổi dịch cuộc gọi tiếng Anh sang tiếng Việt và gợi ý trả lời",
   "main": "src/main.js",
   "scripts": {

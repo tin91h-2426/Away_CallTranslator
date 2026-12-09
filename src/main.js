@@ -183,7 +183,7 @@ ipcMain.handle('settings:save', (_e, data) => {
     const foldersChanged = !now || knowledge.profileId !== now.id || JSON.stringify((JSON.parse(before || 'null') || {}).folders) !== JSON.stringify(now.folders);
     if (foldersChanged) reloadKnowledge().catch((err) => send('error', 'Đọc tài liệu dự án lỗi: ' + err.message));
     else attachProject();
-  }
+  } else if ('useDocs' in data) attachProject();
   return out;
 });
 ipcMain.handle('app:platform', () => process.platform);
@@ -574,7 +574,7 @@ function attachProject() {
   assistant.setProject({
     name: p.name,
     notes: p.notes,
-    docs: knowledge.profileId === p.id ? knowledge.text : '',
+    docs: settings.getFull().useDocs !== false && knowledge.profileId === p.id ? knowledge.text : '',
   });
 }
 

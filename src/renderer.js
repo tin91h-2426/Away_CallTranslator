@@ -619,17 +619,34 @@ $('btnPin').onclick = async () => {
   const now = await window.api.pin(on);
   $('btnPin').classList.toggle('active', now);
 };
-$('btnManual').onclick = async () => {
+// Ô gõ tự nhận ngôn ngữ: tiếng Việt (có dấu, hoặc không dấu nhưng nhiều từ Việt hơn từ Anh) -> câu tiếng Anh của bạn;
+// còn lại coi là câu tiếng Anh khách nói -> dịch + gợi ý trả lời
+const VI_MARK = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+const VI_WORDS = new Set('khong ko k co cua nhe nha nhá anh em chi duoc dc voi toi minh roi chua gi nay day vay thi nhung cung lam di den ve vao biet hieu muon gui xem sua tang dam cot san mong thep oi vang uh nhu sao bao nhieu khi luc nao ngay hom qua tuan truoc gio phut giup dum giùm hoi noi viet ban_ve con cai nhieu it lai them bot cho_em cho_anh giờ dang se da phai roi_nhe moi xong chua_xong'.split(' ').map((w) => w.replace('_', ' ')));
+const EN_WORDS = new Set('the is are was were you we i it this that to of and or can could would should will please what how why when where which have has do does did for on in with be been not your our my me us they them there here about from at by an a'.split(' '));
+function looksVietnamese(t) {
+  if (VI_MARK.test(t)) return true;
+  const w = t.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+  let vi = 0;
+  let en = 0;
+  for (const x of w) {
+    if (VI_WORDS.has(x)) vi++;
+    if (EN_WORDS.has(x)) en++;
+  }
+  return vi > en;
+}
+async function sendTyped() {
   const t = $('manualInput').value.trim();
   if (!t) return;
   hideError();
   try {
-    await window.api.manual(t);
+    if (looksVietnamese(t)) await window.api.meText(t);
+    else await window.api.manual(t);
     $('manualInput').value = '';
   } catch (err) {
     showError(cleanErr(err));
   }
-};
+}
 $('btnMine').onclick = () => {
   const t = $('manualInput').value.trim();
   if (t && !recording) {
@@ -641,9 +658,9 @@ $('btnMine').onclick = () => {
   }
   toggleRecord();
 };
-// Enter = "Tôi nói" (gõ tiếng Việt cho nhanh)
+// Enter: tự nhận tiếng Anh (khách) hay tiếng Việt (bạn)
 $('manualInput').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') $('btnMine').click();
+  if (e.key === 'Enter') sendTyped();
 });
 
 // ---------- "Tôi nói": ghi âm mic của bạn ----------
@@ -656,6 +673,19 @@ let micTimer = null;
 let liveTimer = null;
 let liveEn = '';
 let micStart = 0;
+let micSent = 0; // số khúc micChunks đã gửi cho main.js
+function sendMicNew() {
+  if (micSent >= micChunks.length) return;
+  const take = micChunks.slice(micSent);
+  micSent = micChunks.length;
+  const pcm = new Int16Array(take.reduce((n, c) => n + c.length, 0));
+  let o = 0;
+  for (const c of take) {
+    pcm.set(c, o);
+    o += c.length;
+  }
+  window.api.mePcm(pcm.buffer);
+}
 let hotkeyLabel = 'Ctrl+Shift+Space';
 const MAX_RECORD_SEC = 60;
 
@@ -684,24 +714,9 @@ async function toggleRecord() {
   window.api.mePrepare(); // nạp bộ nghe tiếng Việt trong lúc bạn đang nói
   recording = true;
   liveEn = '';
-  // Dịch trực tiếp: vài giây gửi phần đã nói (tối đa 25 giây gần nhất) để hiện chữ và bản tiếng Anh tạm
-  liveTimer = setInterval(() => {
-    if (!recording || !micChunks.length) return;
-    const keep = 25 * 16000;
-    let total = 0;
-    const take = [];
-    for (let i = micChunks.length - 1; i >= 0 && total < keep; i--) {
-      take.unshift(micChunks[i]);
-      total += micChunks[i].length;
-    }
-    const pcm = new Int16Array(total);
-    let o = 0;
-    for (const c of take) {
-      pcm.set(c, o);
-      o += c.length;
-    }
-    window.api.meInterim(pcm.buffer).catch(() => {});
-  }, 3000);
+  // Nghe trực tiếp: mỗi 0,25 s gửi phần âm thanh mới; main.js cắt đoạn ở chỗ ngừng, nhận giọng và dịch tạm ngay
+  micSent = 0;
+  liveTimer = setInterval(sendMicNew, 250);
   micStart = Date.now();
   $('btnMine').classList.add('recording');
   showMine({ label: '🎙 Đang nghe bạn nói tiếng Việt…', en: '', vi: `Nói xong bấm ⏹ hoặc ${hotkeyLabel}` });
@@ -728,6 +743,7 @@ async function stopRecord() {
   // đợi thêm một chút để lấy nốt đoạn cuối
   await new Promise((r) => setTimeout(r, 250));
   cleanupMic();
+  sendMicNew(); // gửi nốt phần cuối trước khi chốt
   $('btnMine').classList.remove('recording');
   $('btnMine').textContent = '🎤 Tôi nói';
   const total = micChunks.reduce((n, c) => n + c.length, 0);
@@ -964,6 +980,7 @@ $('btnRec').onclick = () => window.api.openRecorder();
 document.querySelectorAll('.keylink').forEach((a) => { a.onclick = (e) => { e.preventDefault(); window.api.openKeyPage(a.dataset.key); }; });
 window.api.on('rec:state', (on) => {
   $('btnRec').classList.toggle('recording', !!on);
+  $('recLabel').textContent = on ? 'Đang quay' : 'Quay màn hình';
   $('btnRec').title = on ? 'Đang ghi màn hình – bấm để mở cửa sổ ghi' : 'Ghi màn hình + tiếng khách + tiếng của tôi (mở cửa sổ riêng, chọn màn hình)';
 });
 

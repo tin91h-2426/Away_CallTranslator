@@ -32,6 +32,30 @@ function wav16k(audio) {
   return buf;
 }
 
+// Gửi một đoạn âm thanh lên Groq Whisper. Trả { text } hoặc { text:'', error, fallback: 'key'|'quota'|'' }
+async function groqTranscribe(apiKey, language, audio, prompt) {
+  try {
+    const form = new FormData();
+    form.append('file', new Blob([wav16k(audio)], { type: 'audio/wav' }), 'a.wav');
+    form.append('model', MODEL);
+    form.append('language', language);
+    form.append('temperature', '0');
+    form.append('response_format', 'json');
+    if (prompt) form.append('prompt', prompt);
+    const res = await fetch(URL, { method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: form });
+    if (!res.ok) {
+      const t = await res.text().catch(() => '');
+      const why = res.status === 401 ? 'Groq API key không hợp lệ.' : res.status === 429 ? 'Groq hết hạn mức miễn phí.' : `Groq lỗi ${res.status}: ${t.slice(0, 120)}`;
+      const fallback = res.status === 401 || res.status === 403 ? 'key' : res.status === 429 || res.status >= 500 ? 'quota' : '';
+      return { text: '', error: why, fallback, status: res.status, retryAfter: Number(res.headers.get('retry-after')) || 0 };
+    }
+    const j = await res.json();
+    return { text: (j.text || '').trim() };
+  } catch (err) {
+    return { text: '', error: 'Không nối được Groq: ' + (err.message || err), fallback: 'quota' };
+  }
+}
+
 class GroqSTT extends LocalSTT {
   constructor({ apiKey, language = 'en', prompt = '', getLocalHost, rehear = true }) {
     super({ modelDir: null });
@@ -148,34 +172,15 @@ class GroqSTT extends LocalSTT {
 
   // prompt: lời nhắc riêng cho lần gọi này; mặc định = thuật ngữ + chữ khách nói ngay trước đó
   async groqCall(audio, retry = true, prompt) {
-    try {
-      this.calls.push(Date.now());
-      const form = new FormData();
-      form.append('file', new Blob([wav16k(audio)], { type: 'audio/wav' }), 'a.wav');
-      form.append('model', MODEL);
-      form.append('language', this.language);
-      form.append('temperature', '0');
-      form.append('response_format', 'json');
-      const p = prompt !== undefined ? prompt : this.termPrompt(this.recentText);
-      if (p) form.append('prompt', p);
-      const res = await fetch(URL, { method: 'POST', headers: { Authorization: `Bearer ${this.apiKey}` }, body: form });
-      if (res.status === 429 && retry) {
-        const wait = Math.min(8, Number(res.headers.get('retry-after')) || 3);
-        await new Promise((r) => setTimeout(r, wait * 1000));
-        return this.groqCall(audio, false, prompt);
-      }
-      if (!res.ok) {
-        const t = await res.text().catch(() => '');
-        const why = res.status === 401 ? 'Groq API key không hợp lệ.' : res.status === 429 ? 'Groq hết hạn mức miễn phí.' : `Groq lỗi ${res.status}: ${t.slice(0, 120)}`;
-        const fallback = res.status === 401 || res.status === 403 ? 'key' : res.status === 429 || res.status >= 500 ? 'quota' : '';
-        return { text: '', error: why, fallback };
-      }
-      const j = await res.json();
-      return { text: (j.text || '').trim() };
-    } catch (err) {
-      return { text: '', error: 'Không nối được Groq: ' + (err.message || err), fallback: 'quota' };
+    this.calls.push(Date.now());
+    const p = prompt !== undefined ? prompt : this.termPrompt(this.recentText);
+    const r = await groqTranscribe(this.apiKey, this.language, audio, p);
+    if (r.status === 429 && retry) {
+      await new Promise((res) => setTimeout(res, Math.min(8, r.retryAfter || 3) * 1000));
+      return this.groqCall(audio, false, prompt);
     }
+    return r;
   }
 }
 
-module.exports = { GroqSTT, wav16k };
+module.exports = { GroqSTT, wav16k, groqTranscribe };

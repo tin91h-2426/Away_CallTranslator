@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld('api', {
   sendAudio: (buf) => ipcRenderer.send('audio:chunk', buf),
   mePrepare: () => ipcRenderer.invoke('me:prepare'),
   meVoice: (buf) => ipcRenderer.invoke('me:voice', buf),
-  meInterim: (buf) => ipcRenderer.invoke('me:interim', buf),
+  mePcm: (buf) => ipcRenderer.send('me:pcm', buf),
   meText: (text) => ipcRenderer.invoke('me:text', text),
   hotkey: () => ipcRenderer.invoke('app:hotkey'),
   pickFolders: () => ipcRenderer.invoke('profile:pickFolders'),

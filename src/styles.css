@@ -93,7 +93,7 @@ select, input, textarea {
 footer { display: flex; gap: 6px; }
 footer input { flex: 1; min-width: 0; }
 
-.modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .modal-box {
   background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
   width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
@@ -193,6 +193,8 @@ button.danger { color: #fca5a5; border-color: #7f1d1d; }
 body > .phr-list { margin: 0; }
 
 /* Nút ⏺ ở cửa sổ chính: đỏ nhấp nháy khi đang ghi màn hình */
+#btnRec { opacity: .85; white-space: nowrap; }
+#btnRec .dot { color: var(--err); }
 #btnRec.recording { opacity: 1; color: var(--err); border-color: var(--err); animation: blink 1.2s infinite; }
 
 /* Cửa sổ Ghi màn hình (recorder.html) */

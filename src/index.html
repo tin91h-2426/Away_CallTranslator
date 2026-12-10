@@ -11,7 +11,7 @@
     <div class="status"><span id="dot" class="dot"></span><span id="statusText">Đang dừng</span><span id="engine" class="hint" title="Bộ nhận giọng đang chạy bằng gì"></span><span id="usage" class="hint" title="Lượng AI đã dùng trong phiên này (token vào / ra, số lần gọi). Phần đã lưu đệm tính rẻ hơn."></span></div>
     <div class="actions">
       <button id="btnStart" class="primary">▶ Bắt đầu nghe</button>
-      <button id="btnRec" class="icon" title="Ghi màn hình + tiếng khách + tiếng của tôi (mở cửa sổ riêng, chọn màn hình)">⏺</button>
+      <button id="btnRec" class="icon" title="Ghi màn hình + tiếng khách + tiếng của tôi (mở cửa sổ riêng, chọn màn hình)"><span class="dot">⏺</span> <span id="recLabel">Quay màn hình</span></button>
       <button id="btnPin" class="icon" title="Ghim: luôn nổi trên các cửa sổ khác (mặc định tắt)">📌</button>
       <button id="btnUpdate" class="icon active" title="Kiểm tra cập nhật">🔄</button>
       <button id="btnSettings" class="icon" title="Cài đặt">⚙️</button>
@@ -88,8 +88,7 @@
   </main>
 
   <footer>
-    <input id="manualInput" type="text" placeholder="Gõ câu để dịch…" />
-    <button id="btnManual" title="Coi như KHÁCH nói câu tiếng Anh này: dịch sang tiếng Việt + gợi ý trả lời">Khách nói</button>
+    <input id="manualInput" type="text" placeholder="Gõ câu tiếng Anh của khách, hoặc câu tiếng Việt của bạn, rồi Enter…" title="Tiếng Anh: coi như khách nói, dịch sang tiếng Việt + gợi ý trả lời. Tiếng Việt (có dấu hay không dấu): ra câu tiếng Anh để đọc cho khách." />
     <button id="btnPhrases" title="Mở cửa sổ riêng Câu hay dùng: đợi một chút, làm xong rồi, nhắc lại giúp tôi… Bấm vào câu để sao chép. Thu nhỏ, phóng to, kéo đi đâu cũng được">💬 Câu hay dùng</button>
     <button id="btnReplay" title="Nghe lại 30 giây âm thanh khách vừa nói (khi lỡ câu)">🔁 30 giây</button>
     <button id="btnMine" class="mic" title="Bấm rồi nói tiếng Việt, bấm lại khi xong → ra câu tiếng Anh để đọc cho khách. Hoặc gõ tiếng Việt vào ô bên trái rồi bấm.">🎤 Tôi nói</button>

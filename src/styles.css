@@ -217,6 +217,8 @@ body.rec-body { gap: 6px; overflow-y: auto; }
 .rec-msg.bad { color: var(--err); }
 .keylink { margin-left: 8px; font-size: 12px; font-weight: 600; color: #38bdf8; text-decoration: none; white-space: nowrap; }
 .keylink:hover { text-decoration: underline; }
-.licmid { font-family: Consolas, monospace; color: #38bdf8; text-decoration: none; }
-.licre { margin-left: 8px; padding: 2px 10px; font-size: 12px; }
+.licreq { display: flex; gap: 6px; }
+.licreq input { flex: 1; }
+.licmid { font-family: Consolas, monospace; color: var(--muted); font-size: 11px; margin-left: 8px; }
+.licre { padding: 2px 10px; font-size: 12px; }
 .licerr { color: #fca5a5; }

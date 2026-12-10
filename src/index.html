@@ -207,7 +207,10 @@
       <textarea id="setContext" rows="4" placeholder="VD: Tôi là kỹ sư dựng hình Revit/BIM, làm việc với khách hàng ở Úc về bản vẽ nhà ở, khung thép nhẹ…"></textarea>
       <label>Bản quyền</label>
       <div id="licStatus" class="kstatus"></div>
-      <div class="kstatus">Mã máy: <a href="#" id="licMid" class="licmid"></a> <button id="licRecheck" type="button" class="licre">Kiểm tra lại</button></div>
+      <div id="licReq" class="licreq hidden"><input id="licReqName" type="text" maxlength="80" placeholder="Tên của bạn (để người cấp biết là ai)" /><button id="licReqBtn" type="button" title="Gửi yêu cầu tới người cấp bản quyền. Người cấp kích hoạt xong, bấm Kiểm tra lại (hoặc mở lại app) là dùng được.">Xin kích hoạt</button></div>
+      <div id="licReqDone" class="kstatus hidden">Đã gửi yêu cầu kích hoạt. Người cấp duyệt xong, bấm Kiểm tra lại.</div>
+      <div id="licContact" class="kstatus hidden"></div>
+      <div class="kstatus"><button id="licRecheck" type="button" class="licre">Kiểm tra lại</button> <span class="licmid" id="licMid" title="Chỉ dùng để đối chiếu khi hai máy trùng tên"></span></div>
       <div id="licErr" class="kstatus licerr"></div>
       <div id="licKeyBox" class="col">
         <textarea id="licKey" rows="2" placeholder="Dán khoá bản quyền vào đây (bắt đầu bằng CT1-)"></textarea>

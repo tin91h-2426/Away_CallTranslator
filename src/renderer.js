@@ -185,7 +185,10 @@ async function licLoad(force) {
     LIC.on = r.state || null;
     LIC.stale = !!r.stale;
     LIC.err = r.err || null;
-    if (LIC.on) localStorage.setItem('ct.onl', '1');
+    if (LIC.on) {
+      localStorage.setItem('ct.onl', '1');
+      localStorage.setItem('ct.contact', LIC.on.contact || '');
+    }
   } catch {}
   return LIC;
 }
@@ -195,15 +198,22 @@ function licWhy() {
   const o = LIC.on;
   if (o && o.s === 'blocked') return 'Máy này đã bị tắt bản quyền. Liên hệ người cấp nếu cần dùng lại.';
   if (o && o.s === 'active') return 'Bản quyền máy này đã hết hạn' + (o.exp ? ' ngày ' + licVnDate(o.exp) : '') + '. Liên hệ người cấp để gia hạn.';
-  if (o) return 'Đã hết ' + TRIAL_DAYS + ' ngày dùng thử. Gửi mã máy (⚙️ Cài đặt → Bản quyền) cho người cấp để kích hoạt.';
+  if (o) return 'Đã hết ' + TRIAL_DAYS + ' ngày dùng thử. Bấm "Xin kích hoạt" trong ⚙️ Cài đặt → Bản quyền.';
   if (LIC.stale || localStorage.getItem('ct.onl') === '1') return 'Đã quá 7 ngày chưa kiểm tra được bản quyền. Kết nối mạng rồi bấm "Kiểm tra lại" trong ⚙️ Cài đặt.';
   return 'Đã hết ' + TRIAL_DAYS + ' ngày dùng thử. Mở ⚙️ Cài đặt để kích hoạt.';
 }
 const licVnDate = (d) => (d ? d.split('-').reverse().join('/') : '');
 function renderLicStatus() {
   const st = $('licStatus');
-  $('licMid').textContent = LIC.mid ? LIC.mid.slice(0, 12) : '…';
-  $('licMid').title = LIC.mid ? 'Mã máy đầy đủ: ' + LIC.mid + '. Bấm để chép.' : '';
+  $('licMid').textContent = LIC.mid ? 'Mã máy: ' + LIC.mid.slice(0, 12) : '';
+  const o0 = LIC.on;
+  const contact = (o0 && o0.contact) || localStorage.getItem('ct.contact') || '';
+  $('licContact').textContent = contact;
+  $('licContact').classList.toggle('hidden', !contact || !!(o0 && o0.s === 'active' && o0.ok));
+  const canReq = !!(o0 && o0.s === 'trial');
+  $('licReq').classList.toggle('hidden', !canReq || !!o0.req);
+  $('licReqDone').classList.toggle('hidden', !(canReq && o0.req));
+  if (!$('licReqName').value) $('licReqName').value = localStorage.getItem('ct.rqname') || '';
   // đã quản lý online thì không cần dán khoá nữa
   $('licKeyBox').classList.toggle('hidden', !!(LIC.on || LIC.stale));
   $('licErr').textContent = LIC.err && !LIC.on ? 'Chưa kiểm tra được online: ' + LIC.err + '.' : '';
@@ -250,7 +260,25 @@ $('licRecheck').onclick = async () => {
   renderLicStatus();
   $('licRecheck').disabled = false;
 };
-$('licMid').onclick = () => LIC.mid && navigator.clipboard.writeText(LIC.mid).then(() => ($('licMid').textContent = 'đã chép ✓'));
+// Xin kích hoạt: gửi tên, trang quản lý hiện máy này "Đang chờ kích hoạt"
+$('licReqBtn').onclick = async () => {
+  const n = $('licReqName').value.trim();
+  if (!n) {
+    $('licReqName').focus();
+    showError('Nhập tên của bạn trước khi bấm Xin kích hoạt.');
+    return;
+  }
+  localStorage.setItem('ct.rqname', n);
+  $('licReqBtn').disabled = true;
+  const r = await window.api.licRequest(n).catch(() => ({ ok: false }));
+  await licLoad(true);
+  renderLicStatus();
+  $('licReqBtn').disabled = false;
+  if (!r.ok) showError('Chưa gửi được yêu cầu: ' + (r.err || 'thử lại sau.'));
+};
+$('licReqName').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('licReqBtn').click();
+});
 // kiểm tra online khi mở app và 3 giờ một lần: máy bị tắt bản quyền thì dừng ngay cả khi đang nghe
 async function licTick(force) {
   await licLoad(force);

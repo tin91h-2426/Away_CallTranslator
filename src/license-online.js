@@ -97,4 +97,25 @@ async function check({ k, t0, force } = {}) {
   return { mid, state: fresh ? d : null, stale: !!cached && !fresh, err: lastErr };
 }
 
-module.exports = { check, machineId };
+// Người dùng bấm "Xin kích hoạt": gửi tên họ gõ, trang quản lý hiện máy này "Đang chờ kích hoạt"
+async function request(name) {
+  const mid = await machineId();
+  const ac = new AbortController();
+  const to = setTimeout(() => ac.abort(), 8000);
+  try {
+    const r = await fetch(SERVER.replace(/\/+$/, '') + '/v1/request', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ p: PRODUCT, m: mid, name: String(name || '').slice(0, 80) }),
+      signal: ac.signal,
+    });
+    const o = await r.json();
+    return { ok: !!o.ok, err: o.ok ? null : 'máy này đã được kích hoạt hoặc chưa ghi nhận trên server' };
+  } catch {
+    return { ok: false, err: 'không kết nối được server bản quyền (mất mạng?)' };
+  } finally {
+    clearTimeout(to);
+  }
+}
+
+module.exports = { check, machineId, request };

@@ -286,6 +286,7 @@ app.on('window-all-closed', () => {
 
 ipcMain.handle('settings:get', () => settings.getPublic());
 ipcMain.handle('lic:check', (_e, o) => require('./license-online').check(o || {}));
+ipcMain.handle('lic:request', (_e, n) => require('./license-online').request(n));
 ipcMain.handle('settings:save', (_e, data) => {
   const before = JSON.stringify(activeProfile());
   const out = settings.save(data);

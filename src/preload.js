@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('api', {
   openRecorder: () => ipcRenderer.invoke('rec:open'),
   openKeyPage: (k) => ipcRenderer.invoke('key:page', k),
   licCheck: (o) => ipcRenderer.invoke('lic:check', o),
+  licRequest: (n) => ipcRenderer.invoke('lic:request', n),
   replay: () => ipcRenderer.invoke('audio:replay'),
   askDocs: (q) => ipcRenderer.invoke('doc:ask', q),
   exportWord: (d) => ipcRenderer.invoke('export:word', d),

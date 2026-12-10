@@ -90,6 +90,7 @@ function createWindow() {
     minHeight: 420,
     alwaysOnTop: !!settings.getFull().pinned,
     title: 'BSTcall Translator',
+    icon: path.join(__dirname, 'icon.png'), // logo BST + call (tools/make-icon.js tạo từ build/icon.svg)
     backgroundColor: '#0f172a',
     autoHideMenuBar: true,
     webPreferences: {
@@ -103,6 +104,7 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'index.html'));
   win.on('closed', () => {
     if (phrWin && !phrWin.isDestroyed()) phrWin.close(); // đóng cửa sổ chính thì cửa sổ câu hay dùng đóng theo
+    if (recWin && !recWin.isDestroyed()) recWin.close(); // cửa sổ ghi màn hình cũng vậy (đang ghi thì nó lưu file xong rồi mới đóng)
   });
 }
 
@@ -128,6 +130,102 @@ ipcMain.handle('phrases:open', () => {
   phrWin.on('closed', () => (phrWin = null));
   return true;
 });
+// Cửa sổ riêng "Ghi màn hình": chọn màn hình, ghi hình + tiếng khách + tiếng mình ra MP4 (card đồ hoạ mã hoá, rất nhẹ)
+let recWin = null;
+let recScreenId = null; // màn hình cho lần getDisplayMedia kế tiếp của cửa sổ ghi
+let recFile = null; // { path, stream, size }
+const recDir = () => settings.getFull().recDir || path.join(app.getPath('videos'), 'BSTcall');
+ipcMain.handle('rec:open', () => {
+  if (recWin && !recWin.isDestroyed()) {
+    if (recWin.isMinimized()) recWin.restore();
+    recWin.focus();
+    return true;
+  }
+  recWin = new BrowserWindow({
+    width: 420,
+    height: 740,
+    minWidth: 340,
+    minHeight: 420,
+    title: 'Ghi màn hình – BSTcall Translator',
+    icon: path.join(__dirname, 'icon.png'),
+    backgroundColor: '#0f172a',
+    autoHideMenuBar: true,
+    // đang ghi thì cửa sổ nằm dưới/thu nhỏ vẫn phải chạy đủ nhịp
+    webPreferences: { preload: path.join(__dirname, 'recorder-preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+  });
+  recWin.loadFile(path.join(__dirname, 'recorder.html'));
+  recWin.on('closed', () => {
+    recWin = null;
+    closeRecFile();
+    send('rec:state', false);
+  });
+  return true;
+});
+ipcMain.handle('rec:screens', async () => {
+  const { screen } = require('electron');
+  const displays = screen.getAllDisplays();
+  const primary = screen.getPrimaryDisplay().id;
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 384, height: 216 } });
+  return sources.map((s, i) => {
+    const d = displays.find((x) => String(x.id) === s.display_id) || displays[i] || {};
+    const sz = d.size || {};
+    const sf = d.scaleFactor || 1;
+    return {
+      id: s.id,
+      name: s.name,
+      width: Math.round((sz.width || 0) * sf),
+      height: Math.round((sz.height || 0) * sf),
+      primary: d.id === primary,
+      thumb: s.thumbnail.toDataURL(),
+    };
+  });
+});
+ipcMain.handle('rec:choose', (_e, id) => {
+  recScreenId = id;
+  return true;
+});
+ipcMain.handle('rec:begin', (_e, ext) => {
+  closeRecFile();
+  const dir = recDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const d = new Date();
+  const p2 = (n) => String(n).padStart(2, '0');
+  const name = `Hop ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}.${ext === 'webm' ? 'webm' : 'mp4'}`;
+  const file = path.join(dir, name);
+  recFile = { path: file, stream: fs.createWriteStream(file), size: 0 };
+  return file;
+});
+ipcMain.on('rec:chunk', (_e, buf) => {
+  if (!recFile) return;
+  const b = Buffer.from(buf);
+  recFile.size += b.length;
+  recFile.stream.write(b);
+});
+function closeRecFile() {
+  const f = recFile;
+  recFile = null;
+  if (!f) return Promise.resolve(null);
+  return new Promise((res) => f.stream.end(() => res({ file: f.path, size: f.size })));
+}
+ipcMain.handle('rec:end', () => closeRecFile());
+ipcMain.handle('rec:getDir', () => recDir());
+ipcMain.handle('rec:pickDir', async () => {
+  const r = await dialog.showOpenDialog(recWin || win, { properties: ['openDirectory', 'createDirectory'], defaultPath: recDir() });
+  if (r.canceled || !r.filePaths[0]) return null;
+  settings.save({ recDir: r.filePaths[0] });
+  return r.filePaths[0];
+});
+ipcMain.handle('rec:openDir', () => {
+  fs.mkdirSync(recDir(), { recursive: true });
+  return shell.openPath(recDir());
+});
+ipcMain.handle('rec:pin', (_e, on) => {
+  if (!recWin || recWin.isDestroyed()) return false;
+  recWin.setAlwaysOnTop(!!on, 'floating');
+  return recWin.isAlwaysOnTop();
+});
+ipcMain.on('rec:state', (_e, on) => send('rec:state', !!on));
+
 ipcMain.handle('phrases:pin', (_e, on) => {
   if (!phrWin || phrWin.isDestroyed()) return false;
   phrWin.setAlwaysOnTop(!!on, 'floating');
@@ -139,7 +237,10 @@ app.whenReady().then(() => {
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
     try {
       const sources = await desktopCapturer.getSources({ types: ['screen'] });
-      callback({ video: sources[0], audio: 'loopback' });
+      // Cửa sổ Ghi màn hình xin đúng màn hình người dùng chọn; nơi khác (nghe tiếng máy) lấy màn hình đầu
+      const fromRec = recWin && !recWin.isDestroyed() && _request.frame && _request.frame.processId === recWin.webContents.mainFrame.processId;
+      const pick = (fromRec && sources.find((s) => s.id === recScreenId)) || sources[0];
+      callback({ video: pick, audio: 'loopback' });
     } catch (err) {
       console.error(err);
       callback({});
@@ -233,7 +334,10 @@ ipcMain.handle('session:start', async () => {
       .filter(Boolean);
     dg = new DeepgramStream({ apiKey: cfg.deepgramKey, language: cfg.sttLanguage || 'en', keyterms });
   } else if (useGroq) {
-    const terms = (cfg.glossary || '').split('\n').map((l) => l.split('=')[0].trim()).filter(Boolean);
+    // nhắc Whisper: từ điển thuật ngữ + tên riêng / mã (B12, RFI-023, T20...) lấy từ ghi chú hồ sơ đang chọn
+    const terms = [...(cfg.glossary || '').split('\n').map((l) => l.split('=')[0].trim()).filter(Boolean)];
+    const ap = activeProfile();
+    for (const t of noteTerms(ap ? profileNotes(ap) : '')) if (!terms.some((x) => x.toLowerCase() === t.toLowerCase())) terms.push(t);
     // bộ dự phòng trên máy (card đồ hoạ nếu có, không thì CPU) nạp sẵn ở nền để lúc Groq hết hạn mức là chạy ngay
     if (!localStt) localStt = new LocalSTT({ modelDir: MODEL_DIR, gpu: await gpuWanted(cfg) });
     localStt.host.start().then(markGpu).catch(() => {});
@@ -249,6 +353,7 @@ ipcMain.handle('session:start', async () => {
   dg.on('error', (msg) => send('error', msg));
   dg.on('interim', (text, seg) => clientInterim(text, seg));
   dg.on('utterance', (text, seg) => handleUtterance(text, seg));
+  dg.on('revise', (r) => handleRevise(r));
   if (useGroq) dg.on('mode', (local) => send('engine', engineLabel(local)));
   await dg.connect();
   if (dg === localStt) {
@@ -451,11 +556,13 @@ function ensureAssistant() {
 function needAiKey(cfg) {
   if (cfg.aiProvider === 'groq') {
     if (!cfg.groqKey) throw new Error('Chưa nhập Groq API key (bấm ⚙️ Cài đặt).');
+  } else if (cfg.aiProvider === 'gemini') {
+    if (!cfg.geminiKey) throw new Error('Chưa nhập Google Gemini API key (bấm ⚙️ Cài đặt).');
   } else if (cfg.aiProvider === 'anthropic') {
     if (!cfg.anthropicKey) throw new Error('Chưa nhập Anthropic API key (bấm ⚙️ Cài đặt). Không có key Claude? Chọn "Tự động" hoặc "Groq (miễn phí)" ở mục AI trong Cài đặt.');
-  } else if (!cfg.anthropicKey && !cfg.groqKey) {
-    // 'auto': cần ít nhất một trong hai key
-    throw new Error('Chưa nhập key Anthropic hoặc Groq nào (bấm ⚙️ Cài đặt). Cần ít nhất một key để dịch/gợi ý trả lời.');
+  } else if (!cfg.anthropicKey && !cfg.groqKey && !cfg.geminiKey) {
+    // 'auto': cần ít nhất một key
+    throw new Error('Chưa nhập key AI nào (Claude, Groq hoặc Gemini; bấm ⚙️ Cài đặt). Cần ít nhất một key để dịch/gợi ý trả lời.');
   }
 }
 
@@ -466,6 +573,9 @@ function newAssistant(cfg) {
     groqKey: cfg.groqKey,
     groqModel: cfg.groqModel,
     groqTranslateModel: cfg.groqTranslateModel,
+    geminiKey: cfg.geminiKey,
+    geminiModel: cfg.geminiModel,
+    geminiTranslateModel: cfg.geminiTranslateModel,
     model: cfg.model,
     translateModel: cfg.translateModel,
     context: cfg.context,
@@ -575,6 +685,18 @@ function profileNotes(p) {
   return parts.join('\n\n');
 }
 
+// Từ đáng nhắc cho bộ nhận giọng: tên riêng viết hoa (không phải đầu câu) và mã có cả chữ lẫn số, tối đa 40 từ
+function noteTerms(text) {
+  const out = new Map();
+  const add = (w) => {
+    if (w.length >= 2 && w.length <= 30 && !out.has(w.toLowerCase())) out.set(w.toLowerCase(), w);
+  };
+  for (const m of text.matchAll(/\b[A-Za-z]+[-_]?\d+[A-Za-z0-9-]*\b|\b\d+[A-Za-z]+\b/g)) add(m[0]);
+  // chỉ từ tiếng Anh (không dấu), bỏ chữ hoa đầu câu
+  for (const m of text.matchAll(/(?<![.!?:\n]\s*)(?<=[ \t(,])[A-Z][a-z]+(?: [A-Z][a-z]+)*(?![\p{L}])/gu)) add(m[0]);
+  return [...out.values()].slice(0, 40);
+}
+
 function attachProject() {
   if (!assistant) return;
   const p = activeProfile();
@@ -671,19 +793,45 @@ function stopSession() {
   send('status', 'stopped');
 }
 
+const segIds = new Map(); // đoạn nói (seg) -> id dòng trên màn hình
+const dropped = new Set(); // id dòng đã gộp vào bản nghe lại: bỏ các chữ dịch cũ còn đang về
+
 function handleUtterance(text, seg) {
   const id = ++utteranceId;
+  if (seg !== undefined) {
+    segIds.set(seg, id);
+    if (segIds.size > 300) segIds.delete(segIds.keys().next().value);
+  }
   send('transcript:final', { id, text });
   if (live) live.final(seg);
   else send('translation:interim', '');
   let first = true;
   assistant.process(text, {
     onTranslation: (delta) => {
+      if (dropped.has(id)) return;
       // bản dịch tạm của đoạn này giữ trên màn hình tới khi bản dịch chốt bắt đầu hiện
       if (first && live) live.finalShown(seg);
       first = false;
       send('translation:delta', { id, delta });
     },
+    onTranslationDone: () => !dropped.has(id) && send('translation:done', { id }),
+    onSuggestions: (list) => send('suggestions', { id, list }),
+    onError: (msg) => send('error', msg),
+  });
+}
+
+// Groq nghe lại cả lượt và ra chữ khác: gộp các dòng của lượt đó thành một dòng chữ đúng hơn, dịch lại,
+// và gợi ý trả lời (nếu chưa hiện) dựa trên chữ mới.
+function handleRevise({ segs, text, old }) {
+  if (!assistant) return;
+  const ids = segs.map((s) => segIds.get(s)).filter(Boolean);
+  if (!ids.length) return;
+  const id = ++utteranceId; // id mới: bản dịch mới không lẫn với chữ dịch cũ còn đang về
+  ids.forEach((x) => dropped.add(x));
+  segIds.set(segs[0], id);
+  send('transcript:revise', { ids, id, text });
+  assistant.reviseTurn(old, text, {
+    onTranslation: (delta) => send('translation:delta', { id, delta }),
     onTranslationDone: () => send('translation:done', { id }),
     onSuggestions: (list) => send('suggestions', { id, list }),
     onError: (msg) => send('error', msg),

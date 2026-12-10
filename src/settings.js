@@ -8,10 +8,14 @@ const DEFAULTS = {
   deepgramKey: '',
   groqKey: '',
   anthropicKey: '',
-  aiProvider: 'auto', // 'auto' (khuyên dùng): ưu tiên Claude nếu có key, hết hạn mức/quá tải mới chuyển Groq | 'anthropic' (chỉ Claude) | 'groq' (chỉ Groq, miễn phí)
+  aiProvider: 'auto', // 'auto' (khuyên dùng): Claude → Groq → Gemini, bên nào hết hạn mức/quá tải thì chuyển bên sau | 'anthropic' | 'groq' | 'gemini'
   groqModel: 'openai/gpt-oss-120b', // model Groq cho gợi ý trả lời / biên bản / hỏi tài liệu
   groqTranslateModel: 'openai/gpt-oss-120b', // model Groq cho dịch nhanh
+  geminiKey: '',
+  geminiModel: 'gemini-flash-latest', // Google Gemini (gói miễn phí) cho gợi ý / biên bản / hỏi tài liệu
+  geminiTranslateModel: 'gemini-flash-lite-latest', // Gemini cho dịch nhanh
   model: 'claude-opus-5-5',
+  recDir: '', // thư mục lưu bản ghi màn hình (trống = Videos\BSTcall)
   pinned: false, // ghim luôn nổi trên cùng: mặc định tắt, cửa sổ hoạt động như app bình thường
   translateModel: 'claude-haiku-5-5', // dịch câu khách nói: model nhanh
   sttLanguage: 'en',
@@ -27,7 +31,7 @@ const DEFAULTS = {
   activeProfile: '',
 };
 
-const SECRET_FIELDS = ['deepgramKey', 'groqKey', 'anthropicKey'];
+const SECRET_FIELDS = ['deepgramKey', 'groqKey', 'anthropicKey', 'geminiKey'];
 
 function file() {
   return path.join(app.getPath('userData'), 'settings.json');

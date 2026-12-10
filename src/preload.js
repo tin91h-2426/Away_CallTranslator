@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('api', {
   updateInstall: () => ipcRenderer.invoke('update:install'),
   manual: (text) => ipcRenderer.invoke('conversation:manual', text),
   openPhrases: () => ipcRenderer.invoke('phrases:open'),
+  openRecorder: () => ipcRenderer.invoke('rec:open'),
   replay: () => ipcRenderer.invoke('audio:replay'),
   askDocs: (q) => ipcRenderer.invoke('doc:ask', q),
   exportWord: (d) => ipcRenderer.invoke('export:word', d),
@@ -34,6 +35,7 @@ contextBridge.exposeInMainWorld('api', {
       'error',
       'transcript:interim',
       'transcript:final',
+      'transcript:revise',
       'translation:delta',
       'translation:done',
       'suggestions',
@@ -55,6 +57,7 @@ contextBridge.exposeInMainWorld('api', {
       'knowledge:progress',
       'knowledge:status',
       'update:state',
+      'rec:state',
     ];
     if (allowed.includes(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
   },

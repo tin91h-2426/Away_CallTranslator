@@ -11,6 +11,7 @@
     <div class="status"><span id="dot" class="dot"></span><span id="statusText">Đang dừng</span><span id="engine" class="hint" title="Bộ nhận giọng đang chạy bằng gì"></span><span id="usage" class="hint" title="Lượng AI đã dùng trong phiên này (token vào / ra, số lần gọi). Phần đã lưu đệm tính rẻ hơn."></span></div>
     <div class="actions">
       <button id="btnStart" class="primary">▶ Bắt đầu nghe</button>
+      <button id="btnRec" class="icon" title="Ghi màn hình + tiếng khách + tiếng của tôi (mở cửa sổ riêng, chọn màn hình)">⏺</button>
       <button id="btnPin" class="icon" title="Ghim: luôn nổi trên các cửa sổ khác (mặc định tắt)">📌</button>
       <button id="btnUpdate" class="icon active" title="Kiểm tra cập nhật">🔄</button>
       <button id="btnSettings" class="icon" title="Cài đặt">⚙️</button>
@@ -126,9 +127,10 @@
       <h2>⚙️ Cài đặt</h2>
       <label>AI dịch / gợi ý trả lời</label>
       <select id="setAiProvider">
-        <option value="auto">Tự động (khuyên dùng): ưu tiên Claude, hết hạn mức/quá tải mới chuyển Groq</option>
+        <option value="auto">Tự động (khuyên dùng): Claude → Groq → Gemini, bên nào hết hạn mức thì tự chuyển bên sau (chỉ những bên có key)</option>
         <option value="anthropic">Chỉ Claude (chính xác nhất, tính phí theo lượt dùng)</option>
         <option value="groq">Chỉ Groq (miễn phí, không cần key Anthropic)</option>
+        <option value="gemini">Chỉ Google Gemini (miễn phí, không cần key Anthropic)</option>
       </select>
       <div id="anBox" class="col">
         <label>Anthropic API key <small id="anSet"></small></label>
@@ -141,7 +143,16 @@
         <input id="setGroqModel" type="text" placeholder="openai/gpt-oss-120b" />
         <label>Model Groq cho dịch nhanh</label>
         <input id="setGroqTranslateModel" type="text" placeholder="openai/gpt-oss-120b" />
-        <small class="kstatus">Chế độ Tự động cũng dùng key này: hết hạn mức hoặc Claude quá tải thì tự chuyển sang đây trong 2 phút rồi thử lại Claude. Groq không chính xác và không hỗ trợ nhiều tính năng nâng cao bằng Claude, nhưng miễn phí. Xem danh sách model hiện có ở console.groq.com/docs/models nếu model trên báo không tìm thấy.</small>
+        <small class="kstatus">Chế độ Tự động cũng dùng key này: Claude hết hạn mức hoặc quá tải thì tự chuyển sang đây trong 2 phút rồi thử lại Claude. Groq không chính xác và không hỗ trợ nhiều tính năng nâng cao bằng Claude, nhưng miễn phí. Xem danh sách model hiện có ở console.groq.com/docs/models nếu model trên báo không tìm thấy.</small>
+      </div>
+      <div id="aiGeminiBox" class="col hidden">
+        <label>Google Gemini API key <small id="gmSet"></small></label>
+        <input id="setGemini" type="password" placeholder="Dán key Gemini (để trống = giữ key cũ). Lấy miễn phí ở aistudio.google.com/apikey" />
+        <label>Model Gemini cho gợi ý trả lời / biên bản</label>
+        <input id="setGeminiModel" type="text" placeholder="gemini-flash-latest" />
+        <label>Model Gemini cho dịch nhanh</label>
+        <input id="setGeminiTranslateModel" type="text" placeholder="gemini-flash-lite-latest" />
+        <small class="kstatus">Chế độ Tự động dùng Gemini sau cùng: khi Claude và Groq đều hết hạn mức (hoặc không có key). Gói miễn phí giới hạn số lần gọi mỗi phút/ngày. Gói miễn phí của Google có thể dùng nội dung gửi lên để cải thiện sản phẩm của họ. Model báo không tìm thấy thì xem tên mới ở ai.google.dev/gemini-api/docs/models.</small>
       </div>
       <label>Bộ nhận giọng nói</label>
       <select id="setEngine">

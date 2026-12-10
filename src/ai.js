@@ -1,13 +1,16 @@
 // Gọi Claude: (1) dịch câu khách vừa nói sang tiếng Việt, (2) gợi ý câu trả lời tiếng Anh.
 // Hai yêu cầu chạy song song và đều streaming để chữ hiện ra càng sớm càng tốt.
 const Anthropic = require('@anthropic-ai/sdk');
-const { groqChatStream } = require('./groq-chat');
+const { groqChatStream, geminiChatStream } = require('./groq-chat');
 
 const MAX_HISTORY = 30; // số lượt hội thoại giữ lại làm ngữ cảnh
 const TRANSLATE_CONTEXT = 6; // dịch chỉ cần vài câu trước làm ngữ cảnh: ngắn thì model trả lời nhanh
 const SUGGEST_DELAY_MS = 2200; // khách ngừng nói chừng này thì mới gợi ý (mỗi đoạn ngắn không gợi ý riêng); đủ lâu để câu khách nói trọn vẹn hơn, gợi ý đúng trọng tâm hơn
 const FAST_MODEL = 'claude-haiku-5-5';
 const DOC_BUDGET = 16_000; // kho tài liệu lớn: mỗi lần gọi gửi tối đa chừng này ký tự đoạn liên quan (~4-5k token)
+const GEMINI_MODEL = 'gemini-flash-latest'; // tên rút gọn Google luôn trỏ tới bản Flash mới nhất; đổi được trong Cài đặt
+const GEMINI_TRANSLATE_MODEL = 'gemini-flash-lite-latest'; // bản Lite: nhanh hơn, gói miễn phí cho gọi nhiều lần/phút hơn
+const CHAIN = ['anthropic', 'groq', 'gemini']; // thứ tự chế độ Tự động thử: hết hạn mức bên trước thì chuyển bên sau
 const GROQ_MODEL = 'openai/gpt-oss-120b'; // xác nhận có thật trên Groq (free tier); đổi được trong Cài đặt nếu Groq đổi tên/bỏ model này
 
 const TRANSLATE_SYSTEM = `You are a real-time interpreter for a Vietnamese professional on a business call with an English-speaking client.
@@ -59,7 +62,7 @@ Yes, we'll send the updated model by Friday afternoon, after our internal check.
 }
 
 class Assistant {
-  constructor({ apiKey, provider, groqKey, groqModel, groqTranslateModel, model, translateModel, context, glossary, onUsage }) {
+  constructor({ apiKey, provider, groqKey, groqModel, groqTranslateModel, geminiKey, geminiModel, geminiTranslateModel, model, translateModel, context, glossary, onUsage }) {
     this.onUsage = onUsage;
     this.usage = { calls: 0, input: 0, output: 0, cached: 0 };
     // provider 'groq': dùng Groq (chung key với bộ nhận giọng Groq) thay cho Claude khi không có key Anthropic.
@@ -67,12 +70,16 @@ class Assistant {
     // kèm mỗi lần gọi, chỉ không được giá rẻ hơn cho các lần sau.
     // 'auto' (mặc định): ưu tiên Claude nếu có key; không có key, hoặc Claude báo hết hạn mức/quá tải,
     // thì tự chuyển sang Groq (xem pickProvider()); 'anthropic'/'groq': ép dùng đúng một bên, báo lỗi thẳng nếu bên đó hỏng.
-    this.provider = provider === 'groq' || provider === 'anthropic' ? provider : 'auto';
+    this.provider = CHAIN.includes(provider) ? provider : 'auto';
     this.groqKey = groqKey || '';
     this.groqModel = groqModel || GROQ_MODEL;
     this.groqTranslateModel = groqTranslateModel || GROQ_MODEL;
     this.client = apiKey ? new Anthropic({ apiKey }) : null;
-    this.groqCooldownUntil = 0; // ở chế độ auto: sau khi Claude hết hạn mức, tạm dùng Groq tới lúc này rồi mới thử lại Claude
+    this.geminiKey = geminiKey || '';
+    this.geminiModel = geminiModel || GEMINI_MODEL;
+    this.geminiTranslateModel = geminiTranslateModel || GEMINI_TRANSLATE_MODEL;
+    // chế độ auto: bên nào vừa báo hết hạn mức/quá tải thì tạm bỏ qua tới lúc này (2 phút) rồi mới thử lại
+    this.coolUntil = { anthropic: 0, groq: 0, gemini: 0 };
     this.model = model || 'claude-opus-5-5';
     this.translateModel = translateModel || FAST_MODEL; // dịch dùng model nhanh để chữ tiếng Việt hiện ngay
     this.clientTurn = []; // mọi câu khách nói trong lượt hiện tại, gộp lại tới khi mình trả lời xong (không mất khi mới ngừng nói giữa chừng)
@@ -164,14 +171,24 @@ The block above${p.index ? ', and any <document_excerpts> in the message,' : ''}
     return [...this.projectBlocks(), { type: 'text', text: instructions + glossBlock(this.glossary) }];
   }
 
-  // Chế độ 'auto': Claude nếu có key và không đang trong thời gian tạm lánh Groq; Groq nếu không có key Claude
-  // hoặc đang trong thời gian tạm lánh (sau một lần Claude báo hết hạn mức/quá tải); không có key nào thì vẫn
-  // trả về 'anthropic' để lỗi báo ra đúng là thiếu key Anthropic (rõ ràng hơn lỗi chung chung).
+  // Chế độ 'auto': bên đầu tiên trong CHAIN (Claude → Groq → Gemini) có key và không đang tạm lánh; tất cả đang tạm lánh
+  // thì vẫn dùng bên đầu tiên có key; không có key nào thì trả 'anthropic' để lỗi báo ra đúng là thiếu key.
+  hasKey(p) {
+    return p === 'anthropic' ? !!this.client : p === 'groq' ? !!this.groqKey : !!this.geminiKey;
+  }
+
   pickProvider() {
     if (this.provider !== 'auto') return this.provider;
-    if (this.client && Date.now() >= this.groqCooldownUntil) return 'anthropic';
-    if (this.groqKey) return 'groq';
-    return this.client ? 'anthropic' : this.groqKey ? 'groq' : 'anthropic';
+    const have = CHAIN.filter((p) => this.hasKey(p));
+    return have.find((p) => Date.now() >= this.coolUntil[p]) || have[0] || 'anthropic';
+  }
+
+  // Lỗi hết hạn mức/quá tải trước khi có chữ nào: tạm lánh bên đó 2 phút; true nếu còn bên khác để thử lại ngay
+  failover(provider, err, started) {
+    if (started || this.provider !== 'auto' || !this.quotaLike(err)) return false;
+    this.coolUntil[provider] = Date.now() + 120000;
+    const next = this.pickProvider();
+    return next !== provider && Date.now() >= this.coolUntil[next]; // tất cả đều đang tạm lánh thì báo lỗi luôn
   }
 
   // Một cách gọi chung cho cả Claude (Anthropic) và Groq: trả về một "stream" có .on('text', cb),
@@ -181,7 +198,11 @@ The block above${p.index ? ', and any <document_excerpts> in the message,' : ''}
     if (provider === 'groq') {
       return groqChatStream({ apiKey: this.groqKey, model: translate ? this.groqTranslateModel : this.groqModel, system, user, maxTokens });
     }
-    if (!this.client) throw new Error('Chưa nhập Anthropic API key (bấm ⚙️ Cài đặt). Không có key Claude? Chọn "Groq (miễn phí)" ở mục AI.');
+    if (provider === 'gemini') {
+      if (!this.geminiKey) throw new Error('Chưa nhập Google Gemini API key (bấm ⚙️ Cài đặt).');
+      return geminiChatStream({ apiKey: this.geminiKey, model: translate ? this.geminiTranslateModel : this.geminiModel, system, user, maxTokens });
+    }
+    if (!this.client) throw new Error('Chưa nhập Anthropic API key (bấm ⚙️ Cài đặt). Không có key Claude? Chọn "Groq" hoặc "Gemini" (miễn phí) ở mục AI.');
     const params = this.baseParams(model);
     if (effort) params.output_config = { effort };
     return this.client.beta.messages.stream({ ...params, max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }] });
@@ -191,6 +212,7 @@ The block above${p.index ? ', and any <document_excerpts> in the message,' : ''}
   quotaLike(err) {
     if (err instanceof Anthropic.RateLimitError) return true;
     if (err instanceof Anthropic.APIError && (err.status === 429 || err.status === 529 || err.status >= 500)) return true;
+    if (err?.status === 429 || err?.status >= 500) return true; // Groq / Gemini (groq-chat.js gắn status)
     return /rate.?limit|overloaded|quota|insufficient/i.test(err?.message || '');
   }
 
@@ -235,17 +257,56 @@ The block above${p.index ? ', and any <document_excerpts> in the message,' : ''}
     if (this.clientTurn.length > 25) this.clientTurn.shift(); // khách nói rất dài không ngừng: tránh phình to vô hạn
     this.sugGen++;
     clearTimeout(this.sugTimer);
+    this.sugPending = true;
     this.sugTimer = setTimeout(() => {
+      this.sugPending = false;
       // Gộp HẾT nội dung khách đã nói trong lượt này (không chỉ đoạn vừa rồi), để gợi ý đúng trọng tâm
       // cả khi khách dừng giữa chừng để nghĩ rồi nói tiếp/hỏi tiếp — lượt chỉ coi là xong khi mình trả lời.
       this.suggest(this.clientTurn.join(' '), handlers, this.sugGen);
     }, SUGGEST_DELAY_MS);
   }
 
+  // Bộ nhận giọng nghe lại cả lượt và sửa chữ: thay các câu cũ (old = các đoạn nối nhau) bằng câu mới trong lịch sử
+  // và lượt khách đang nói, dịch lại câu mới; gợi ý trả lời đang chờ thì chờ lại (ngắn) để dùng chữ đúng hơn.
+  reviseTurn(old, text, handlers) {
+    const oldWords = norm(old);
+    // tìm các dòng 'Client' cuối lịch sử ghép lại bằng đúng `old`
+    let i = this.history.length;
+    let joined = '';
+    while (i > 0 && this.history[i - 1].who === 'Client' && norm(joined).length < oldWords.length) {
+      i--;
+      joined = this.history[i].text + (joined ? ' ' + joined : '');
+    }
+    let before;
+    if (norm(joined) === oldWords) {
+      before = this.history.slice(Math.max(0, i - TRANSLATE_CONTEXT), i);
+      const tail = this.history.length - i;
+      this.history.splice(i, tail, { who: 'Client', text });
+      // lượt khách đang nói: bỏ các đoạn cũ ở cuối, thay bằng câu mới (mình đã trả lời rồi thì lượt đã xoá, không đụng)
+      if (this.clientTurn.length >= tail && norm(this.clientTurn.slice(-tail).join(' ')) === oldWords) {
+        this.clientTurn.splice(this.clientTurn.length - tail, tail, text);
+      }
+    } else {
+      // lịch sử đã có câu khác chen vào (vd. mình vừa trả lời): chỉ dịch lại, không sửa lịch sử
+      before = this.history.slice(-TRANSLATE_CONTEXT);
+    }
+    const ctx = before.length ? before.map((x) => `${x.who}: ${x.text}`).join('\n') : '(start of call)';
+    this.translate(ctx, text, handlers);
+    if (this.sugPending && this.clientTurn.length) {
+      this.sugGen++;
+      clearTimeout(this.sugTimer);
+      this.sugTimer = setTimeout(() => {
+        this.sugPending = false;
+        this.suggest(this.clientTurn.join(' '), handlers, this.sugGen);
+      }, 300);
+    }
+  }
+
   stop() {
     this.abortClientLive();
     clearTimeout(this.sugTimer);
     this.sugTimer = null;
+    this.sugPending = false;
     this.clientTurn = [];
   }
 
@@ -358,11 +419,8 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
       if (msg.stop_reason === 'refusal') onTranslation(' [AI từ chối dịch câu này]');
       onTranslationDone();
     } catch (err) {
-      // Claude hết hạn mức/quá tải, chưa trả chữ nào: âm thầm thử lại ngay bằng Groq, không báo lỗi cho người dùng
-      if (!started && provider === 'anthropic' && this.provider === 'auto' && this.groqKey && this.quotaLike(err)) {
-        this.groqCooldownUntil = Date.now() + 120000;
-        return this.translate(before, utterance, handlers);
-      }
+      // hết hạn mức/quá tải, chưa trả chữ nào: âm thầm thử lại ngay bằng AI kế tiếp (Claude → Groq → Gemini), không báo lỗi
+      if (this.failover(provider, err, started)) return this.translate(before, utterance, handlers);
       onError('Lỗi dịch: ' + describe(err));
       onTranslationDone();
     }
@@ -458,14 +516,13 @@ Skip a section's bullets with "- (không có)" when there is nothing. Do not inv
       if (gen !== undefined && gen !== this.sugGen) return;
       onSuggestions(parseLines(text, true));
     } catch (err) {
-      if (!started && provider === 'anthropic' && this.provider === 'auto' && this.groqKey && this.quotaLike(err)) {
-        this.groqCooldownUntil = Date.now() + 120000;
-        return this.suggest(utterance, handlers, gen);
-      }
+      if (this.failover(provider, err, started)) return this.suggest(utterance, handlers, gen);
       onError('Lỗi gợi ý: ' + describe(err));
     }
   }
 }
+
+const norm = (s) => (s || '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 // Phần khách vừa nói gần nhất trong lượt (1-2 đoạn cuối, hoặc câu cuối nếu chỉ có một đoạn dài): gợi ý phải trả lời đúng phần này
 function latestWords(utterance, turn) {

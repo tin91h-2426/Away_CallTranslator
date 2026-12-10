@@ -191,3 +191,25 @@ button.danger { color: #fca5a5; border-color: #7f1d1d; }
 .phr-top { display: flex; gap: 6px; }
 .phr-top input { flex: 1; min-width: 0; }
 body > .phr-list { margin: 0; }
+
+/* Nút ⏺ ở cửa sổ chính: đỏ nhấp nháy khi đang ghi màn hình */
+#btnRec.recording { opacity: 1; color: var(--err); border-color: var(--err); animation: blink 1.2s infinite; }
+
+/* Cửa sổ Ghi màn hình (recorder.html) */
+body.rec-body { gap: 6px; overflow-y: auto; }
+.rec-top { display: flex; align-items: center; gap: 10px; }
+.rec-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--line, #334155); }
+.rec-dot.on { background: var(--err); animation: blink 1.2s infinite; }
+.rec-time { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rec-size { color: var(--muted); flex: 1; }
+.rec-label { margin-top: 6px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.rec-row { display: flex; gap: 6px; align-items: center; }
+.rec-row > select, .rec-row > input { flex: 1; min-width: 0; }
+.rec-thumb { width: 100%; max-height: 150px; border-radius: 6px; border: 1px solid var(--line, #334155); aspect-ratio: 16 / 9; object-fit: contain; background: #000; }
+.rec-check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.rec-hint { color: var(--muted); font-size: 12px; }
+.rec-btn { margin-top: 10px; padding: 12px; font-size: 16px; font-weight: 600; background: var(--err); color: #fff; border: none; }
+.rec-btn.on { background: #334155; color: var(--text); border: 1px solid var(--err); }
+.rec-foot { justify-content: space-between; }
+.rec-msg { font-size: 12px; color: var(--muted); word-break: break-all; }
+.rec-msg.bad { color: var(--err); }

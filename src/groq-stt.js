@@ -1,11 +1,17 @@
 // Nhận giọng nói tiếng Anh bằng Groq (Whisper-large-v3-turbo online, có gói miễn phí): nhanh và chính xác hơn mô hình chạy trên máy.
+// Mỗi đoạn gửi kèm lời nhắc = thuật ngữ + câu khách vừa nói trước đó; hết lượt nói thì nghe lại cả lượt (onTurnEnd -> 'revise').
 // Dùng lại cách cắt đoạn của LocalSTT; chỉ khác chỗ nhận dạng là gửi đoạn âm thanh (WAV 16 kHz) lên Groq.
 // Gói miễn phí giới hạn số yêu cầu (2000 lượt/ngày) nên: chữ chạy tạm lấy từ bộ nhận giọng trên máy, chỉ câu chốt mới gửi Groq,
 // đoạn cắt dài hơn một chút, bị chặn thì tự thử lại một lần.
-const { LocalSTT } = require('./local-stt');
+const { LocalSTT, cleanText } = require('./local-stt');
 
 const URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const MODEL = 'whisper-large-v3-turbo';
+const MAX_REHEAR_SEC = 28; // nghe lại tối đa chừng này giây cuối của lượt (Whisper nghe tốt nhất dưới 30 s)
+const MAX_CALLS_PER_MIN = 14; // phút vừa qua đã gọi chừng này lần thì thôi nghe lại (gói miễn phí chặn khoảng 20 lượt/phút)
+
+const words = (s) => s.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean).join(' ');
+const sameWords = (a, b) => words(a) === words(b);
 
 function wav16k(audio) {
   const n = audio.length;
@@ -27,7 +33,7 @@ function wav16k(audio) {
 }
 
 class GroqSTT extends LocalSTT {
-  constructor({ apiKey, language = 'en', prompt = '', getLocalHost }) {
+  constructor({ apiKey, language = 'en', prompt = '', getLocalHost, rehear = true }) {
     super({ modelDir: null });
     this.getLocalHost = getLocalHost; // trả về bộ nhận giọng trên máy dùng khi Groq hết hạn mức
     this.cooldownUntil = 0;
@@ -35,6 +41,9 @@ class GroqSTT extends LocalSTT {
     this.apiKey = apiKey;
     this.language = (language || 'en').split('-')[0];
     this.prompt = prompt; // thuật ngữ riêng: Whisper dùng để nhận đúng từ lạ
+    this.rehear = rehear; // nghe lại cả lượt nói (xem onTurnEnd)
+    this.calls = []; // thời điểm các lần gọi Groq trong phút vừa qua
+    this.pendingRevise = [];
     this.setLocalMode(false);
     // thay bộ nhận giọng trên máy bằng gọi Groq
     this.host = { ready: true, start: async () => {}, destroy() {}, transcribe: (audio) => this.call(audio) };
@@ -49,6 +58,54 @@ class GroqSTT extends LocalSTT {
     this.parallelFinals = local ? 1 : 3;
     this.softCutSec = local ? 3 : 4;
     this.maxSegmentSec = local ? 7 : 9;
+  }
+
+  // Hết một lượt nói có từ 2 đoạn trở lên: gửi lại CẢ lượt cho Whisper nghe một lần (nghe trọn câu thì đúng hơn nghe từng mẩu 3-4 s),
+  // khác bản đã hiện thì phát 'revise' { segs, text } để main.js thay chữ + dịch lại. Bỏ qua khi đang dùng máy dự phòng
+  // hoặc phút vừa qua đã gọi Groq nhiều (gói miễn phí giới hạn số lượt mỗi phút).
+  async onTurnEnd(turn) {
+    if (!this.rehear || this.localMode || Date.now() < this.cooldownUntil) return;
+    let items = turn.slice();
+    const sec = () => items.reduce((n, it) => n + it.audio.length, 0) / 16000;
+    while (items.length > 2 && sec() > MAX_REHEAR_SEC) items.shift();
+    if (items.length < 2 || sec() > MAX_REHEAR_SEC) return;
+    const now = Date.now();
+    this.calls = this.calls.filter((t) => now - t < 60000);
+    if (this.calls.length >= MAX_CALLS_PER_MIN) return;
+    const gap = new Float32Array(1600); // 0,1 s im lặng giữa các đoạn
+    const parts = [];
+    for (const it of items) parts.push(it.audio, gap);
+    const audio = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+    let o = 0;
+    for (const p of parts) {
+      audio.set(p, o);
+      o += p.length;
+    }
+    const r = await this.groqCall(audio, false, this.termPrompt('')); // cả lượt đã đủ ngữ cảnh: chỉ nhắc thuật ngữ
+    if (!r || r.error || !r.text) return;
+    this.pendingRevise.push({ maxSeq: items[items.length - 1].seq, segs: items.map((it) => it.seg), text: cleanText(r.text) });
+    this.afterFlush();
+  }
+
+  // Phát bản nghe lại sau khi các đoạn của lượt đó đã hiện xong (đúng thứ tự), và chỉ khi khác thật sự
+  afterFlush() {
+    while (this.pendingRevise.length && this.nextEmit > this.pendingRevise[0].maxSeq) {
+      const rv = this.pendingRevise.shift();
+      const segs = rv.segs.filter((s) => this.texts.has(s));
+      if (!rv.text || !segs.length) continue;
+      const old = segs.map((s) => this.texts.get(s)).join(' ');
+      if (sameWords(old, rv.text)) continue;
+      for (const s of segs.slice(1)) this.texts.delete(s);
+      this.texts.set(segs[0], rv.text);
+      this.emit('revise', { segs, text: rv.text, old });
+    }
+  }
+
+  // Lời nhắc cho Whisper: thuật ngữ (từ điển + ghi chú hồ sơ) + câu khách vừa nói trước đó (ngữ cảnh để đoán từ)
+  termPrompt(context) {
+    const terms = this.prompt ? this.prompt.slice(0, 500) : '';
+    const ctx = (context || '').trim().slice(-300);
+    return `${terms}${terms && ctx ? ' ' : ''}${ctx}`.trim();
   }
 
   // Chữ tạm: luôn từ bộ nhận giọng trên máy (chưa nạp xong thì chưa có chữ tạm)
@@ -89,20 +146,23 @@ class GroqSTT extends LocalSTT {
     this.emit('status', 'listening');
   }
 
-  async groqCall(audio, retry = true) {
+  // prompt: lời nhắc riêng cho lần gọi này; mặc định = thuật ngữ + chữ khách nói ngay trước đó
+  async groqCall(audio, retry = true, prompt) {
     try {
+      this.calls.push(Date.now());
       const form = new FormData();
       form.append('file', new Blob([wav16k(audio)], { type: 'audio/wav' }), 'a.wav');
       form.append('model', MODEL);
       form.append('language', this.language);
       form.append('temperature', '0');
       form.append('response_format', 'json');
-      if (this.prompt) form.append('prompt', this.prompt.slice(0, 600));
+      const p = prompt !== undefined ? prompt : this.termPrompt(this.recentText);
+      if (p) form.append('prompt', p);
       const res = await fetch(URL, { method: 'POST', headers: { Authorization: `Bearer ${this.apiKey}` }, body: form });
       if (res.status === 429 && retry) {
         const wait = Math.min(8, Number(res.headers.get('retry-after')) || 3);
         await new Promise((r) => setTimeout(r, wait * 1000));
-        return this.groqCall(audio, false);
+        return this.groqCall(audio, false, prompt);
       }
       if (!res.ok) {
         const t = await res.text().catch(() => '');

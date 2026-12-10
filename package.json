@@ -1,6 +1,6 @@
 {
   "name": "call-translator",
-  "version": "1.4.18",
+  "version": "1.4.19",
   "description": "Cửa sổ nổi dịch cuộc gọi tiếng Anh sang tiếng Việt và gợi ý trả lời",
   "main": "src/main.js",
   "scripts": {
@@ -34,7 +34,8 @@
             "x64"
           ]
         }
-      ]
+      ],
+      "icon": "build/icon.ico"
     },
     "mac": {
       "target": [
@@ -58,7 +59,9 @@
       "deleteAppDataOnUninstall": false,
       "artifactName": "BSTcallTranslator-Setup-${version}.${ext}",
       "shortcutName": "BSTcall Translator",
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
     },
     "publish": [
       {

@@ -15,6 +15,7 @@ const MAX_SEGMENT_SEC = 7; // nói liền không nghỉ thì cắt ở đây
 const MIN_SPEECH_MS = 350; // ngắn hơn thì bỏ (tiếng gõ phím, tiếng động…)
 const INTERIM_EVERY_MS = 600; // bao lâu cập nhật chữ chạy một lần (Moonshine trên CPU mất 0,06–0,26 s mỗi lượt)
 const PREROLL_CHUNKS = 3; // giữ lại ~300 ms trước khi phát hiện tiếng nói
+const TURN_END_MS = 900; // khách im lặng chừng này sau đoạn cuối = hết một lượt nói (lớp con Groq nghe lại cả lượt, xem onTurnEnd)
 
 class LocalSTT extends EventEmitter {
   constructor({ modelDir, gpu }) {
@@ -31,8 +32,15 @@ class LocalSTT extends EventEmitter {
     this.interimEvery = INTERIM_EVERY_MS; // các lớp con (Groq) đổi được
     this.softCutSec = SOFT_CUT_SEC;
     this.maxSegmentSec = MAX_SEGMENT_SEC;
+    this.turn = []; // các đoạn đã chốt trong lượt nói hiện tại: { seq, seg, audio }
+    this.idleMs = 0;
+    this.recentText = ''; // chữ đã nhận gần đây (Whisper dùng làm ngữ cảnh cho đoạn sau)
+    this.texts = new Map(); // seg -> chữ đã phát ra (để so với bản nghe lại cả lượt)
     this.resetVad();
   }
+
+  // Lớp con (Groq) dùng: hết một lượt nói (khách im lặng TURN_END_MS sau đoạn cuối)
+  onTurnEnd() {}
 
   get ready() {
     return this.host.ready;
@@ -83,11 +91,20 @@ class LocalSTT extends EventEmitter {
     const threshold = Math.max(0.008, this.noise * 4);
 
     if (!this.speaking) {
-      // cập nhật mức ồn nền khi không có ai nói
-      this.noise = this.noise * 0.95 + Math.min(rms, 0.05) * 0.05;
+      // cập nhật mức ồn nền khi không có ai nói: xuống nhanh, lên rất chậm. (Trước đây lên nhanh như xuống, nên các đoạn nói nhỏ/đầu câu
+      // dưới ngưỡng bị tính vào "ồn nền", ngưỡng leo dần 0,004 -> 0,018 và cả đoạn khách nói 14 giây bị bỏ qua không nhận dạng.)
+      if (rms < this.noise) this.noise = this.noise * 0.7 + rms * 0.3;
+      else this.noise = this.noise * 0.997 + Math.min(rms, 0.05) * 0.003;
       this.preroll.push(chunk);
       if (this.preroll.length > PREROLL_CHUNKS) this.preroll.shift();
+      this.idleMs += ms;
+      if (this.turn.length && this.idleMs >= TURN_END_MS && rms <= threshold) {
+        const turn = this.turn;
+        this.turn = [];
+        this.onTurnEnd(turn);
+      }
       if (rms > threshold) {
+        this.idleMs = 0;
         this.speaking = true;
         this.segNo++;
         this.segment = [...this.preroll];
@@ -162,8 +179,11 @@ class LocalSTT extends EventEmitter {
     this.segSamples = 0;
     this.speechMs = 0;
     this.silenceMs = 0;
+    this.idleMs = 0;
     if (audio) {
-      this.finalQueue.push({ seq: ++this.finalSeq, seg: this.segNo, audio });
+      const item = { seq: ++this.finalSeq, seg: this.segNo, audio };
+      this.finalQueue.push(item);
+      this.turn.push(item);
       this.drain();
     } else {
       this.emit('interim', '', this.segNo);
@@ -194,13 +214,22 @@ class LocalSTT extends EventEmitter {
       if (res.error) this.emit('error', 'Nhận giọng nói lỗi: ' + res.error);
       const text = cleanText(res.text || '');
       if (!this.speaking) this.emit('interim', '', seg);
-      if (text) this.emit('utterance', text, seg);
+      if (text) {
+        this.texts.set(seg, text);
+        if (this.texts.size > 200) this.texts.delete(this.texts.keys().next().value);
+        this.recentText = (this.recentText + ' ' + text).slice(-400);
+        this.emit('utterance', text, seg);
+      }
     }
+    this.afterFlush();
   }
+
+  afterFlush() {}
 
   // Dừng nghe: nhận dạng nốt câu đang dở, giữ mô hình trong bộ nhớ để lần sau bật nhanh
   close() {
     if (this.speaking) this.endSegment();
+    this.turn = [];
     this.emit('status', 'stopped');
   }
 

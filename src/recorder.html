@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <title>Ghi màn hình – BSTcall Translator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="rec-body">
+  <div class="rec-top">
+    <span id="recDot" class="rec-dot"></span>
+    <span id="recTime" class="rec-time">00:00:00</span>
+    <span id="recSize" class="rec-size"></span>
+    <button id="recPin" class="icon" title="Ghim: luôn nổi trên các cửa sổ khác">📌</button>
+  </div>
+
+  <label class="rec-label">Màn hình cần ghi</label>
+  <div class="rec-row">
+    <select id="recScreen"></select>
+    <button id="recRefresh" class="icon" title="Tìm lại màn hình (vừa cắm thêm màn hình)">🔄</button>
+  </div>
+  <img id="recThumb" class="rec-thumb" alt="" />
+
+  <label class="rec-label">Âm thanh</label>
+  <label class="rec-check"><input type="checkbox" id="recSys" checked /> Tiếng khách (âm thanh máy: Teams, Zoom…)</label>
+  <label class="rec-check"><input type="checkbox" id="recMic" checked /> Tiếng của tôi (micro)</label>
+  <select id="recMicSel"></select>
+  <div class="rec-hint">Nên đeo tai nghe: để loa ngoài thì micro thu lại tiếng khách, bản ghi bị vọng.</div>
+
+  <label class="rec-label">Chất lượng</label>
+  <select id="recFps">
+    <option value="15">Nhẹ: 15 khung/giây (đủ cho họp, chia sẻ bản vẽ)</option>
+    <option value="30">Mượt: 30 khung/giây</option>
+  </select>
+
+  <label class="rec-label">Lưu vào</label>
+  <div class="rec-row">
+    <input id="recDir" type="text" readonly />
+    <button id="recPickDir" title="Chọn thư mục lưu">Đổi…</button>
+  </div>
+
+  <button id="recBtn" class="rec-btn">⏺ Bắt đầu ghi</button>
+  <div class="rec-row rec-foot">
+    <span id="recMsg" class="rec-msg"></span>
+    <button id="recOpenDir" title="Mở thư mục chứa các bản ghi">📂 Mở thư mục</button>
+  </div>
+  <script src="recorder.js"></script>
+</body>
+</html>

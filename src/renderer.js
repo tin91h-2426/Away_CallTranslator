@@ -372,8 +372,11 @@ async function openSettings() {
   $('groqBox').classList.toggle('hidden', !['groq', 'auto'].includes(s.sttEngine));
   $('anSet').textContent = s.anthropicKeySet ? '✓ đã lưu' : '';
   $('setAiProvider').value = s.aiProvider || 'auto';
-  $('anBox').classList.toggle('hidden', s.aiProvider === 'groq');
-  $('aiGroqBox').classList.toggle('hidden', s.aiProvider === 'anthropic');
+  showAiBoxes(s.aiProvider || 'auto');
+  $('setGemini').value = '';
+  $('gmSet').textContent = s.geminiKeySet ? '✓ đã lưu' : '';
+  $('setGeminiModel').value = s.geminiModel || 'gemini-flash-latest';
+  $('setGeminiTranslateModel').value = s.geminiTranslateModel || 'gemini-flash-lite-latest';
   $('setGroqAi').value = '';
   $('gqSet2').textContent = s.groqKeySet ? '✓ đã lưu' : '';
   $('setGroqModel').value = s.groqModel || 'openai/gpt-oss-120b';
@@ -401,6 +404,9 @@ async function saveSettings() {
     aiProvider: $('setAiProvider').value,
     groqModel: $('setGroqModel').value.trim(),
     groqTranslateModel: $('setGroqTranslateModel').value.trim(),
+    geminiKey: $('setGemini').value,
+    geminiModel: $('setGeminiModel').value.trim(),
+    geminiTranslateModel: $('setGeminiTranslateModel').value.trim(),
     model: $('setModel').value,
     translateModel: $('setTranslateModel').value,
     sttLanguage: $('setLang').value,
@@ -486,6 +492,35 @@ window.api.on('transcript:final', (d) => {
   logById.set(d.id, e);
   logChanged();
 });
+// Bản nghe lại cả lượt: các dòng `ids` gộp thành một dòng (giữ chỗ của dòng cũ nhất), chữ Anh mới, bản dịch về lại theo `id` mới
+window.api.on('transcript:revise', ({ ids, id, text }) => {
+  const keep = ids[0];
+  const vi = turns.get(keep);
+  for (const x of ids) {
+    const v = turns.get(x);
+    if (v && x !== keep) v.parentElement.remove();
+    turns.delete(x);
+    const e = logById.get(x);
+    if (e && x !== keep) {
+      log.splice(log.indexOf(e), 1);
+      logById.delete(x);
+    }
+  }
+  if (vi) {
+    vi.parentElement.querySelector('.en').textContent = text;
+    vi.textContent = '';
+    vi.classList.add('pending');
+    turns.set(id, vi);
+  }
+  const e = logById.get(keep);
+  if (e) {
+    e.en = text;
+    e.vi = '';
+    logById.delete(keep);
+    logById.set(id, e);
+  }
+  logChanged();
+});
 window.api.on('translation:delta', ({ id, delta }) => {
   const el = turns.get(id);
   if (el) {
@@ -506,11 +541,13 @@ $('setEngine').onchange = () => {
   $('dgBox').classList.toggle('hidden', $('setEngine').value !== 'deepgram');
   $('groqBox').classList.toggle('hidden', !['groq', 'auto'].includes($('setEngine').value));
 };
-$('setAiProvider').onchange = () => {
-  const v = $('setAiProvider').value;
-  $('anBox').classList.toggle('hidden', v === 'groq');
-  $('aiGroqBox').classList.toggle('hidden', v === 'anthropic');
-};
+// Tự động: hiện cả 3 ô key (điền càng nhiều càng ít bị gián đoạn); chọn riêng một bên thì chỉ hiện ô key của bên đó
+function showAiBoxes(v) {
+  $('anBox').classList.toggle('hidden', !['auto', 'anthropic'].includes(v));
+  $('aiGroqBox').classList.toggle('hidden', !['auto', 'groq'].includes(v));
+  $('aiGeminiBox').classList.toggle('hidden', !['auto', 'gemini'].includes(v));
+}
+$('setAiProvider').onchange = () => showAiBoxes($('setAiProvider').value);
 $('btnClear').onclick = () => {
   if (log.length && !exported && !confirm('Cuộc họp này chưa được lưu. Xoá luôn nội dung?')) return;
   $('conv').innerHTML = '';
@@ -869,6 +906,12 @@ $('sumMail').onclick = async () => {
 
 // Câu hay dùng: mở cửa sổ riêng (phrases.html)
 $('btnPhrases').onclick = () => window.api.openPhrases();
+// Ghi màn hình: cửa sổ riêng; nút ⏺ đỏ nhấp nháy khi đang ghi
+$('btnRec').onclick = () => window.api.openRecorder();
+window.api.on('rec:state', (on) => {
+  $('btnRec').classList.toggle('recording', !!on);
+  $('btnRec').title = on ? 'Đang ghi màn hình – bấm để mở cửa sổ ghi' : 'Ghi màn hình + tiếng khách + tiếng của tôi (mở cửa sổ riêng, chọn màn hình)';
+});
 
 // Hỏi nhanh tài liệu dự án
 let askBusy = false;
@@ -1307,7 +1350,7 @@ $('updateClose').onclick = () => {
   if (ks.profileId === activeProfileId) kStats = ks.stats;
   renderKStatus();
   const needAi =
-    (s.aiProvider === 'groq' ? !s.groqKeySet : s.aiProvider === 'anthropic' ? !s.anthropicKeySet : !s.anthropicKeySet && !s.groqKeySet) ||
+    (s.aiProvider === 'groq' ? !s.groqKeySet : s.aiProvider === 'anthropic' ? !s.anthropicKeySet : s.aiProvider === 'gemini' ? !s.geminiKeySet : !s.anthropicKeySet && !s.groqKeySet && !s.geminiKeySet) ||
     (s.sttEngine === 'deepgram' && !s.deepgramKeySet);
   if (needAi) openSettings();
 })();

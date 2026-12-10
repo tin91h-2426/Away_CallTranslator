@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>BSTcall Translator – Hướng dẫn cài đặt</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 12mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 10.5pt/1.45 "Segoe UI", Arial, sans-serif; color: #0f172a; }
+  .head { display: flex; align-items: center; gap: 14px; padding-bottom: 10px; border-bottom: 3px solid #facc15; margin-bottom: 12px; }
+  .head svg { width: 56px; height: 56px; flex: none; }
+  .head h1 { margin: 0; font-size: 20pt; line-height: 1.1; }
+  .head p { margin: 2px 0 0; color: #475569; }
+  h2 { font-size: 13pt; margin: 14px 0 6px; display: flex; align-items: center; gap: 8px; }
+  h2 .n { background: #0f172a; color: #facc15; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11pt; flex: none; }
+  ol { margin: 0; padding-left: 20px; }
+  li { margin: 2px 0; }
+  b.ui { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; padding: 0 5px; font-weight: 600; white-space: nowrap; }
+  a, .url { color: #1d4ed8; font-weight: 600; text-decoration: none; word-break: break-all; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 10pt; }
+  th, td { border: 1px solid #cbd5e1; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #0f172a; color: #fff; font-weight: 600; }
+  td.k { font-weight: 700; white-space: nowrap; }
+  .tag { display: inline-block; font-size: 8.5pt; font-weight: 700; padding: 0 6px; border-radius: 9px; }
+  .free { background: #dcfce7; color: #166534; } .paid { background: #fef3c7; color: #92400e; }
+  .box { border-left: 4px solid #facc15; background: #fefce8; padding: 6px 10px; margin: 8px 0; border-radius: 0 6px 6px 0; }
+  .tip { border-left-color: #22c55e; background: #f0fdf4; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .page2 { break-before: page; }
+  .foot { margin-top: 10px; color: #64748b; font-size: 8.5pt; text-align: center; }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <svg viewBox="0 0 256 256"><rect x="8" y="8" width="240" height="240" rx="52" fill="#0f172a" stroke="#facc15" stroke-width="8"/><text x="128" y="146" text-anchor="middle" font-family="Segoe UI, Arial" font-weight="900" font-size="104" fill="#facc15" letter-spacing="-4">BST</text><text x="128" y="204" text-anchor="middle" font-family="Segoe UI, Arial" font-weight="500" font-size="42" fill="#e2e8f0" letter-spacing="8">call</text></svg>
+  <div>
+    <h1>BSTcall Translator</h1>
+    <p>Hướng dẫn tải, cài đặt và nhập API key. Làm một lần, khoảng 10 phút.</p>
+  </div>
+</div>
+
+<h2><span class="n">1</span>Tải và cài đặt</h2>
+<ol>
+  <li>Mở <span class="url">github.com/tin91h-2426/Away_CallTranslator/releases/latest</span></li>
+  <li>Ở mục <b class="ui">Assets</b>, bấm tải file <b class="ui">BSTcallTranslator-Setup-x.x.x.exe</b> (khoảng 500 MB).</li>
+  <li>Mở file vừa tải. Nếu Windows hiện <b class="ui">Windows protected your PC</b>: bấm <b class="ui">More info</b> → <b class="ui">Run anyway</b>.</li>
+  <li>App tự cài và tự mở, có biểu tượng <b>BSTcall Translator</b> ngoài màn hình. Không cần quyền admin.</li>
+</ol>
+<div class="box tip">Bản mới tự cập nhật khi mở app, không cần tải lại.</div>
+
+<h2><span class="n">2</span>Lấy API key</h2>
+<p style="margin:0 0 4px">API key là một dãy ký tự dài để app được dùng AI nghe và dịch. <b>Tối thiểu cần key Groq</b> (miễn phí). Có thêm key khác thì app tự chuyển khi một bên hết lượt dùng.</p>
+<table>
+  <tr><th style="width:17%">Key</th><th style="width:15%">Giá</th><th>Cách lấy</th><th style="width:22%">Dùng để</th></tr>
+  <tr>
+    <td class="k">Groq<br><span class="tag free">NÊN CÓ</span></td>
+    <td><span class="tag free">Miễn phí</span></td>
+    <td>Vào <span class="url">console.groq.com/keys</span> → đăng nhập Google → <b class="ui">Create API Key</b> → đặt tên bất kỳ → <b class="ui">Submit</b> → bấm <b>Copy</b>. Key bắt đầu bằng <code>gsk_</code>.</td>
+    <td>Nghe khách nói (chuẩn nhất) + dịch, gợi ý trả lời</td>
+  </tr>
+  <tr>
+    <td class="k">Google Gemini</td>
+    <td><span class="tag free">Miễn phí</span></td>
+    <td>Vào <span class="url">aistudio.google.com/apikey</span> → đăng nhập Google → <b class="ui">Create API key</b> → bấm <b>Copy</b>. Key bắt đầu bằng <code>AIza</code>.</td>
+    <td>Dịch, gợi ý trả lời (dự phòng)</td>
+  </tr>
+  <tr>
+    <td class="k">Claude<br>(Anthropic)</td>
+    <td><span class="tag paid">Trả phí</span><br><small>nạp trước, tính theo lượt dùng</small></td>
+    <td>Vào <span class="url">console.anthropic.com</span> → đăng ký → <b class="ui">Billing</b> nạp tiền → <b class="ui">API Keys</b> → <b class="ui">Create Key</b> → bấm <b>Copy</b>. Key bắt đầu bằng <code>sk-ant-</code>.</td>
+    <td>Dịch tự nhiên nhất, gợi ý trả lời sát ý nhất, đọc tài liệu dự án tốt nhất</td>
+  </tr>
+</table>
+<div class="box"><b>Lưu ý:</b> key chỉ hiện <b>một lần</b> lúc tạo, nên copy ngay. Không gửi key cho người khác. Gói miễn phí có giới hạn số lượt mỗi phút / mỗi ngày.</div>
+
+<h2><span class="n">3</span>Dán key vào app</h2>
+<ol>
+  <li>Bấm nút <b class="ui">⚙️</b> góc trên bên phải → mở <b>Cài đặt</b>.</li>
+  <li><b>AI dịch / gợi ý trả lời</b>: chọn <b class="ui">Tự động (khuyên dùng)</b>.</li>
+  <li>Dán key vào đúng ô: <b class="ui">Anthropic API key</b>, <b class="ui">Groq API key</b>, <b class="ui">Google Gemini API key</b>. Không có key nào thì để trống ô đó.</li>
+  <li><b>Bộ nhận giọng nói</b>: chọn <b class="ui">Tự động (khuyên dùng)</b>. App dùng chung key Groq ở trên, không cần dán lại.</li>
+  <li>Kéo xuống cuối, bấm <b class="ui">Lưu</b>. Ô key đã lưu sẽ hiện <b>✓ đã lưu</b>.</li>
+</ol>
+<div class="box tip">Có cả 3 key: app dùng Claude trước; Claude hết lượt thì tự chuyển sang Groq, rồi Gemini, không bị gián đoạn.</div>
+
+<div class="page2"></div>
+
+<h2><span class="n">4</span>Bắt đầu dùng trong cuộc họp</h2>
+<ol>
+  <li>Mở cuộc gọi Teams / Zoom như bình thường. Nên đeo tai nghe.</li>
+  <li>Trong app, ô <b>Nguồn âm thanh</b> chọn <b class="ui">Âm thanh hệ thống (chỉ giọng khách…)</b>.</li>
+  <li>Bấm <b class="ui">▶ Bắt đầu nghe</b>. Khách nói tiếng Anh → khung trái hiện chữ và bản dịch, khung phải hiện gợi ý trả lời (câu ngắn, câu dài).</li>
+  <li>Muốn nói lại với khách: bấm <b class="ui">🎤 Tôi nói</b>, nói tiếng Việt, bấm lại → app ra câu tiếng Anh để đọc.</li>
+  <li>Xong họp: bấm <b class="ui">■ Dừng</b> → <b class="ui">💾 Lưu cuộc họp</b> hoặc <b class="ui">📝 Biên bản</b>.</li>
+</ol>
+
+<h2><span class="n">5</span>Ghi màn hình cuộc họp (miễn phí, không cần key)</h2>
+<ol>
+  <li>Bấm nút <b class="ui">⏺</b> góc trên → mở cửa sổ <b>Ghi màn hình</b>.</li>
+  <li>Chọn màn hình cần ghi (máy 2 màn hình thì chọn trong danh sách). Tick <b>Tiếng khách</b> và <b>Tiếng của tôi</b>.</li>
+  <li>Bấm <b class="ui">⏺ Bắt đầu ghi</b>. Xong bấm <b class="ui">⏹ Dừng ghi</b> → bấm <b class="ui">📂 Mở thư mục</b> để xem file MP4 (mặc định trong <b>Videos\BSTcall</b>).</li>
+</ol>
+
+<h2><span class="n">6</span>Tài liệu dự án (tuỳ chọn)</h2>
+<p style="margin:0">Bấm <b class="ui">✏️</b> cạnh ô <b>Dự án</b> → tạo hồ sơ, ghi chú về khách / dự án, chọn thư mục tài liệu (PDF, Word, Excel, email). AI sẽ dựa vào đó để dịch đúng thuật ngữ và gợi ý trả lời sát dự án hơn.</p>
+
+<h2><span class="n">7</span>Bản quyền</h2>
+<p style="margin:0">Dùng thử miễn phí 30 ngày. Có khoá bản quyền thì vào <b class="ui">⚙️ Cài đặt</b> → mục <b>Bản quyền</b> → dán khoá → <b class="ui">Kích hoạt</b> → <b class="ui">Lưu</b>.</p>
+
+<h2><span class="n">?</span>Gặp lỗi thường gặp</h2>
+<table>
+  <tr><th style="width:38%">Hiện tượng</th><th>Cách xử lý</th></tr>
+  <tr><td>Báo "API key không hợp lệ"</td><td>Copy lại key (không thừa dấu cách), dán lại vào Cài đặt → Lưu.</td></tr>
+  <tr><td>Báo "hết hạn mức"</td><td>Gói miễn phí đã dùng hết lượt: chờ vài phút, hoặc thêm key khác (Gemini / Claude) để app tự chuyển.</td></tr>
+  <tr><td>Không hiện chữ khi khách nói</td><td>Kiểm tra ô Nguồn âm thanh đang là <b>Âm thanh hệ thống</b>, và tiếng Teams đang phát ra đúng tai nghe / loa của máy.</td></tr>
+  <tr><td>Video ghi bị vọng tiếng</td><td>Đeo tai nghe: để loa ngoài thì micro thu lại tiếng khách.</td></tr>
+</table>
+
+<div class="foot">BSTcall Translator · github.com/tin91h-2426/Away_CallTranslator/releases/latest</div>
+</body>
+</html>

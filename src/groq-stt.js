@@ -1,6 +1,7 @@
 // Nhận giọng nói tiếng Anh bằng Groq (Whisper-large-v3-turbo online, có gói miễn phí): nhanh và chính xác hơn mô hình chạy trên máy.
 // Dùng lại cách cắt đoạn của LocalSTT; chỉ khác chỗ nhận dạng là gửi đoạn âm thanh (WAV 16 kHz) lên Groq.
-// Gói miễn phí giới hạn số yêu cầu mỗi phút nên: không có chữ chạy tạm, đoạn cắt dài hơn một chút, bị chặn thì tự thử lại một lần.
+// Gói miễn phí giới hạn số yêu cầu (2000 lượt/ngày) nên: chữ chạy tạm lấy từ bộ nhận giọng trên máy, chỉ câu chốt mới gửi Groq,
+// đoạn cắt dài hơn một chút, bị chặn thì tự thử lại một lần.
 const { LocalSTT } = require('./local-stt');
 
 const URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
@@ -39,13 +40,22 @@ class GroqSTT extends LocalSTT {
     this.host = { ready: true, start: async () => {}, destroy() {}, transcribe: (audio) => this.call(audio) };
   }
 
-  // false = dùng Groq (không chữ tạm, đoạn dài hơn để tiết kiệm hạn mức); true = nhận giọng trên máy như bình thường
+  // false = câu chốt nhận bằng Groq (đoạn dài hơn để tiết kiệm hạn mức: gói miễn phí 2000 lượt/ngày), gửi song song tối đa 3 đoạn;
+  //         chữ chạy tạm vẫn lấy từ bộ nhận giọng trên máy (Moonshine, 0,1–0,3 s/lượt, không tốn hạn mức Groq) nếu đã nạp xong.
+  // true  = nhận giọng trên máy hoàn toàn như bình thường.
   setLocalMode(local) {
     this.localMode = local;
     this.emit('mode', local);
-    this.interimEvery = local ? 1200 : Infinity;
+    this.parallelFinals = local ? 1 : 3;
     this.softCutSec = local ? 3 : 4;
     this.maxSegmentSec = local ? 7 : 9;
+  }
+
+  // Chữ tạm: luôn từ bộ nhận giọng trên máy (chưa nạp xong thì chưa có chữ tạm)
+  async interimCall(audio) {
+    const host = this.getLocalHost && this.getLocalHost();
+    if (!host || !host.ready) return { text: '' };
+    return host.transcribe(audio);
   }
 
   async localCall(audio) {

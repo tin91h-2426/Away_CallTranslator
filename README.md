@@ -1,4 +1,4 @@
-# Call Translator
+# BSTcall Translator
 
 Cửa sổ nổi chạy cạnh Microsoft Teams (hoặc Zoom, Meet…), dành cho người Việt gọi điện với khách nói tiếng Anh:
 
@@ -11,7 +11,7 @@ Cửa sổ nổi chạy cạnh Microsoft Teams (hoặc Zoom, Meet…), dành cho
 ![Giao diện](screenshot.png)
 
 ## Tải về
-Vào mục **[Releases](../../releases/latest)** → tải `CallTranslator-Setup-x.y.z.exe` → bấm đúp để cài.
+Vào mục **[Releases](../../releases/latest)** → tải `BSTcallTranslator-Setup-x.y.z.exe` → bấm đúp để cài.
 Windows có thể cảnh báo vì file chưa được ký số: bấm **More info → Run anyway**.
 
 Hướng dẫn sử dụng chi tiết: [HUONG-DAN.md](HUONG-DAN.md)

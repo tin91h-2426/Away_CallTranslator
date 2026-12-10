@@ -1,6 +1,6 @@
 {
   "name": "call-translator",
-  "version": "1.4.17",
+  "version": "1.4.18",
   "description": "Cửa sổ nổi dịch cuộc gọi tiếng Anh sang tiếng Việt và gợi ý trả lời",
   "main": "src/main.js",
   "scripts": {
@@ -13,7 +13,7 @@
   },
   "build": {
     "appId": "com.local.calltranslator",
-    "productName": "Call Translator",
+    "productName": "BSTcall Translator",
     "files": [
       "src/**/*",
       "package.json",
@@ -56,8 +56,8 @@
       "perMachine": false,
       "allowElevation": false,
       "deleteAppDataOnUninstall": false,
-      "artifactName": "CallTranslator-Setup-${version}.${ext}",
-      "shortcutName": "Call Translator",
+      "artifactName": "BSTcallTranslator-Setup-${version}.${ext}",
+      "shortcutName": "BSTcall Translator",
       "createDesktopShortcut": true
     },
     "publish": [

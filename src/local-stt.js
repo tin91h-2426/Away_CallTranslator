@@ -13,15 +13,21 @@ const SOFT_CUT_SEC = 3; // đã nói quá ngần này giây thì chỉ cần ngh
 const SOFT_CUT_SILENCE_MS = 220;
 const MAX_SEGMENT_SEC = 7; // nói liền không nghỉ thì cắt ở đây
 const MIN_SPEECH_MS = 350; // ngắn hơn thì bỏ (tiếng gõ phím, tiếng động…)
-const INTERIM_EVERY_MS = 1200; // bao lâu cập nhật chữ chạy một lần
+const INTERIM_EVERY_MS = 600; // bao lâu cập nhật chữ chạy một lần (Moonshine trên CPU mất 0,06–0,26 s mỗi lượt)
 const PREROLL_CHUNKS = 3; // giữ lại ~300 ms trước khi phát hiện tiếng nói
 
 class LocalSTT extends EventEmitter {
   constructor({ modelDir, gpu }) {
     super();
     this.host = modelDir ? new EngineHost({ modelDir, modelId: 'onnx-community/moonshine-base-ONNX', gpu }) : null;
-    this.busy = false;
-    this.finalQueue = [];
+    this.interimBusy = false;
+    this.finalQueue = []; // [{ seg, audio }] chờ nhận dạng
+    this.finalsRunning = 0;
+    this.parallelFinals = 1; // nhận dạng trên máy: một luồng; Groq (online) gửi song song được
+    this.done = new Map(); // thứ tự -> { seg, res } đã nhận dạng xong, chờ phát ra theo đúng thứ tự
+    this.finalSeq = 0;
+    this.nextEmit = 1;
+    this.segNo = 0; // số thứ tự đoạn (đoạn nói đang dở có số this.segNo)
     this.interimEvery = INTERIM_EVERY_MS; // các lớp con (Groq) đổi được
     this.softCutSec = SOFT_CUT_SEC;
     this.maxSegmentSec = MAX_SEGMENT_SEC;
@@ -83,6 +89,7 @@ class LocalSTT extends EventEmitter {
       if (this.preroll.length > PREROLL_CHUNKS) this.preroll.shift();
       if (rms > threshold) {
         this.speaking = true;
+        this.segNo++;
         this.segment = [...this.preroll];
         this.segSamples = this.segment.reduce((n, c) => n + c.length, 0);
         this.preroll = [];
@@ -106,10 +113,20 @@ class LocalSTT extends EventEmitter {
     const endSilence = this.segSamples >= this.softCutSec * SR ? SOFT_CUT_SILENCE_MS : SILENCE_END_MS;
     if (this.silenceMs >= endSilence || this.segSamples >= this.maxSegmentSec * SR) {
       this.endSegment();
-    } else if (this.sinceInterim >= this.interimEvery && !this.busy) {
+    } else if (this.sinceInterim >= this.interimEvery && this.canInterim()) {
       this.sinceInterim = 0;
       this.runInterim();
     }
+  }
+
+  // Chữ tạm chạy khi rảnh; nhận giọng trên máy chỉ có một luồng nên câu chốt được ưu tiên
+  canInterim() {
+    return !this.interimBusy && (this.parallelFinals > 1 || (this.finalsRunning === 0 && !this.finalQueue.length));
+  }
+
+  // Lớp con (Groq) đổi được: chữ tạm lấy từ bộ nhận giọng trên máy
+  interimCall(audio) {
+    return this.transcribe(audio);
   }
 
   merged() {
@@ -122,10 +139,18 @@ class LocalSTT extends EventEmitter {
   }
 
   async runInterim() {
-    this.busy = true;
-    const res = await this.transcribe(this.merged());
-    this.busy = false;
-    if (this.speaking && res.text) this.emit('interim', res.text);
+    this.interimBusy = true;
+    const seg = this.segNo;
+    let res;
+    try {
+      res = await this.interimCall(this.merged());
+    } catch {
+      res = {};
+    }
+    this.interimBusy = false;
+    // đoạn này chốt rồi (hoặc đã sang đoạn khác) thì bỏ chữ tạm cũ
+    const text = cleanText((res && res.text) || '');
+    if (this.speaking && this.segNo === seg && text) this.emit('interim', text, seg);
     this.drain();
   }
 
@@ -138,24 +163,39 @@ class LocalSTT extends EventEmitter {
     this.speechMs = 0;
     this.silenceMs = 0;
     if (audio) {
-      this.finalQueue.push(audio);
+      this.finalQueue.push({ seq: ++this.finalSeq, seg: this.segNo, audio });
       this.drain();
     } else {
-      this.emit('interim', '');
+      this.emit('interim', '', this.segNo);
     }
   }
 
-  async drain() {
-    if (this.busy || !this.finalQueue.length || !this.ready) return;
-    this.busy = true;
-    const audio = this.finalQueue.shift();
-    const res = await this.transcribe(audio);
-    this.busy = false;
-    if (res.error) this.emit('error', 'Nhận giọng nói lỗi: ' + res.error);
-    const text = cleanText(res.text || '');
-    if (!this.speaking) this.emit('interim', '');
-    if (text) this.emit('utterance', text);
-    this.drain();
+  // Nhận dạng các đoạn đã chốt (song song tới parallelFinals đoạn), phát 'utterance' theo đúng thứ tự nói
+  drain() {
+    while (this.finalsRunning < this.parallelFinals && this.finalQueue.length && this.ready && !(this.parallelFinals === 1 && this.interimBusy)) {
+      const item = this.finalQueue.shift();
+      this.finalsRunning++;
+      Promise.resolve()
+        .then(() => this.transcribe(item.audio))
+        .catch((err) => ({ error: err.message || String(err) }))
+        .then((res) => {
+          this.finalsRunning--;
+          this.done.set(item.seq, { seg: item.seg, res: res || {} });
+          this.flush();
+          this.drain();
+        });
+    }
+  }
+
+  flush() {
+    while (this.done.has(this.nextEmit)) {
+      const { seg, res } = this.done.get(this.nextEmit);
+      this.done.delete(this.nextEmit++);
+      if (res.error) this.emit('error', 'Nhận giọng nói lỗi: ' + res.error);
+      const text = cleanText(res.text || '');
+      if (!this.speaking) this.emit('interim', '', seg);
+      if (text) this.emit('utterance', text, seg);
+    }
   }
 
   // Dừng nghe: nhận dạng nốt câu đang dở, giữ mô hình trong bộ nhớ để lần sau bật nhanh

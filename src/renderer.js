@@ -294,7 +294,7 @@ function scrollConv() {
 }
 
 // Gợi ý trước (bị thay vì khách nói tiếp) không mất hẳn: giữ lại vài bộ gần nhất bên dưới.
-const MAX_SUG_HISTORY = 3;
+const MAX_SUG_HISTORY = 3; // gợi ý của các câu hỏi trước: chỉ giữ câu ngắn (dòng 1), ẩn câu dài cho đỡ rối
 let sugHistory = []; // [{ id, list }], mới nhất ở đầu
 let curSugId = null;
 let curSugList = [];
@@ -345,7 +345,7 @@ function renderSuggestions(list, id) {
     label.className = 'hist-label';
     label.textContent = 'Gợi ý trước:';
     hist.appendChild(label);
-    for (const s of batch.list) hist.appendChild(sugButton(s, hist));
+    for (const s of batch.list.slice(0, 1)) hist.appendChild(sugButton(s, hist)); // chỉ câu trả lời ngắn
   }
 }
 
@@ -452,6 +452,22 @@ async function saveSettings() {
   split.addEventListener('pointercancel', stop);
 })();
 
+// Màu chữ bản dịch: mặc định vàng; chọn trong Cài đặt là áp dụng ngay, lưu ở localStorage ct.viColor
+(() => {
+  const DEF = '#facc15';
+  const apply = (c) => {
+    if (!/^#[0-9a-f]{6}$/i.test(c || '')) c = DEF;
+    document.documentElement.style.setProperty('--vi-color', c);
+    $('viColorPick').value = c;
+    for (const b of document.querySelectorAll('#viColors .swatch')) b.classList.toggle('on', b.dataset.c.toLowerCase() === c.toLowerCase());
+    return c;
+  };
+  const choose = (c) => localStorage.setItem('ct.viColor', apply(c));
+  apply(localStorage.getItem('ct.viColor'));
+  for (const b of document.querySelectorAll('#viColors .swatch')) b.onclick = () => choose(b.dataset.c);
+  $('viColorPick').oninput = (e) => choose(e.target.value);
+})();
+
 // ---------- Sự kiện ----------
 
 window.api.on('status', setStatus);
@@ -463,7 +479,7 @@ window.api.on('translation:interim', (t) => {
   $('interimVi').textContent = t;
 });
 window.api.on('transcript:final', (d) => {
-  $('interimVi').textContent = '';
+  // bản dịch tạm giữ lại tới khi bản dịch chốt bắt đầu hiện (main.js gửi translation:interim '' lúc đó)
   addTurn(d);
   const e = { t: new Date(), who: 'client', en: d.text, vi: '' };
   log.push(e);
@@ -753,7 +769,7 @@ function buildLogText() {
   const mins = Math.max(1, Math.round((last - first) / 60000));
   const prof = profiles.find((p) => p.id === activeProfileId);
   const lines = [
-    'NỘI DUNG CUỘC HỌP – Call Translator',
+    'NỘI DUNG CUỘC HỌP – BSTcall Translator',
     `Ngày: ${pad(first.getDate())}/${pad(first.getMonth() + 1)}/${first.getFullYear()}  ${hm(first)} – ${hm(last)} (khoảng ${mins} phút)`,
   ];
   if (prof) lines.push(`Dự án / khách hàng: ${prof.name}`);
@@ -993,10 +1009,12 @@ $('profileSel').onchange = async () => {
 
 function openProfile(p) {
   editing = p ? JSON.parse(JSON.stringify(p)) : { id: newId(), name: '', notes: '', folders: [], isNew: true };
+  if (!Array.isArray(editing.extraNotes)) editing.extraNotes = [];
   $('pName').value = editing.name;
   $('pNotes').value = editing.notes;
   $('pDelete').classList.toggle('hidden', !!editing.isNew);
   renderFolders();
+  renderExtraNotes();
   $('profileModal').classList.remove('hidden');
   $('pName').focus();
 }
@@ -1026,6 +1044,48 @@ function renderFolders() {
   });
 }
 
+// Ghi chú thêm của hồ sơ: nhiều ô, mỗi ô một ghi chú (tiêu đề + nội dung dán vào), lưu ở profile.extraNotes [{ title, text }]
+function renderExtraNotes() {
+  const box = $('pExtraNotes');
+  box.innerHTML = '';
+  editing.extraNotes.forEach((n, i) => {
+    const card = document.createElement('div');
+    card.className = 'extra-note';
+    const head = document.createElement('div');
+    head.className = 'extra-note-head';
+    const title = document.createElement('input');
+    title.type = 'text';
+    title.value = n.title || '';
+    title.placeholder = 'Tiêu đề (VD: Họp 10/12 – kết cấu tầng 3)';
+    title.oninput = () => (n.title = title.value);
+    const del = document.createElement('button');
+    del.textContent = '✕';
+    del.title = 'Xoá ghi chú này';
+    del.onclick = () => {
+      if ((n.text || '').trim() && !confirm('Xoá ghi chú "' + (n.title || 'không tiêu đề') + '"?')) return;
+      editing.extraNotes.splice(i, 1);
+      renderExtraNotes();
+    };
+    head.append(title, del);
+    const ta = document.createElement('textarea');
+    ta.rows = 4;
+    ta.value = n.text || '';
+    ta.placeholder = 'Dán nội dung ghi chú vào đây…';
+    ta.oninput = () => (n.text = ta.value);
+    card.append(head, ta);
+    box.appendChild(card);
+  });
+}
+$('pAddNote').onclick = () => {
+  const d = new Date();
+  editing.extraNotes.push({ title: `Ghi chú ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`, text: '' });
+  renderExtraNotes();
+  const tas = $('pExtraNotes').querySelectorAll('textarea');
+  const last = tas[tas.length - 1];
+  last.scrollIntoView({ block: 'nearest' });
+  last.focus();
+};
+
 $('btnProfile').onclick = () => openProfile(profiles.find((p) => p.id === activeProfileId) || null);
 $('pAddFolder').onclick = async () => {
   const picked = await window.api.pickFolders();
@@ -1036,6 +1096,9 @@ $('pCancel').onclick = () => $('profileModal').classList.add('hidden');
 $('pSave').onclick = async () => {
   editing.name = $('pName').value.trim() || 'Hồ sơ ' + (profiles.length + 1);
   editing.notes = $('pNotes').value.trim();
+  editing.extraNotes = editing.extraNotes
+    .map((n) => ({ title: (n.title || '').trim(), text: (n.text || '').trim() }))
+    .filter((n) => n.text);
   const { isNew, ...p } = editing;
   const i = profiles.findIndex((x) => x.id === p.id);
   if (i >= 0) profiles[i] = p;
@@ -1043,6 +1106,7 @@ $('pSave').onclick = async () => {
   activeProfileId = p.id;
   $('profileModal').classList.add('hidden');
   await saveProfiles();
+  renderKStatus();
 };
 $('pDelete').onclick = async () => {
   if (!confirm(`Xoá hồ sơ "${editing.name}"? (Không xoá file trên máy)`)) return;
@@ -1066,7 +1130,8 @@ function renderKStatus(progress) {
     return;
   }
   if (!(p.folders || []).length) {
-    el.textContent = p.notes ? '📝 Dùng ghi chú của hồ sơ (chưa có thư mục tài liệu)' : '';
+    const nExtra = (p.extraNotes || []).length;
+    el.textContent = p.notes || nExtra ? '📝 Dùng ghi chú của hồ sơ' + (nExtra ? ` (+${nExtra} ghi chú thêm)` : '') + ' (chưa có thư mục tài liệu)' : '';
     return;
   }
   if (!kStats) {
@@ -1080,7 +1145,7 @@ function renderKStatus(progress) {
   tg.className = 'ktoggle' + (useDocs ? ' on' : '');
   tg.textContent = useDocs ? 'Tài liệu: BẬT' : 'Tài liệu: TẮT';
   tg.title = useDocs
-    ? 'AI đang đọc tài liệu dự án ở mỗi lần gợi ý / hỏi nhanh / biên bản (tốn token). Bấm để tắt.'
+    ? 'AI đang dùng tài liệu dự án khi gợi ý / hỏi nhanh / biên bản (tài liệu nhiều thì chỉ gửi đoạn liên quan). Bấm để tắt.'
     : 'AI không đọc tài liệu dự án, chỉ dùng ghi chú của hồ sơ (đỡ tốn token). Bấm để bật.';
   tg.onclick = async () => {
     useDocs = !useDocs;
@@ -1094,7 +1159,12 @@ function renderKStatus(progress) {
     return;
   }
   const a = document.createElement('a');
-  a.textContent = ` 📚 AI đang dùng ${kStats.files} file (${tk} token) · bấm để xem`;
+  const fmt = (n) => (n < 1000 ? '<1k' : '~' + Math.round(n / 1000) + 'k');
+  a.textContent =
+    kStats.mode === 'search'
+      ? ` 📚 Đã học ${kStats.files} file (${tk} token) · mỗi lần chỉ gửi đoạn liên quan (${fmt(kStats.perCallTokens)} token) · bấm để xem`
+      : ` 📚 AI đang dùng ${kStats.files} file (${tk} token) · bấm để xem`;
+  if (kStats.readNow !== undefined) a.title = `Lần đọc này: ${kStats.readNow} file mới/đã sửa đọc lại, ${kStats.fromCache} file nhớ sẵn không cần đọc lại.`;
   a.onclick = openFiles;
   el.appendChild(a);
   if (kStats.skipped.length) el.append(` · bỏ qua ${kStats.skipped.length}`);

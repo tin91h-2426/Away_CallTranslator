@@ -64,14 +64,20 @@ select, input, textarea {
 .conv, .suggestions { overflow-y: auto; padding: 10px 12px; flex: 1; display: flex; flex-direction: column; gap: 10px; }
 .empty { color: var(--muted); text-align: center; margin: auto; font-size: 13px; }
 .turn .en { color: var(--muted); font-size: 12.5px; }
-.turn .vi { font-size: 16px; font-weight: 500; color: #f8fafc; }
+.turn .vi { font-size: 16px; font-weight: 500; color: var(--vi-color, #facc15); }
 .turn .vi.pending::after { content: "▍"; color: var(--accent); animation: blink 1s infinite; }
 .turn.me .en { color: var(--accent); }
 .turn.me .en::before { content: "Tôi: "; font-weight: 600; }
 @keyframes blink { 50% { opacity: 0; } }
 .interim { padding: 8px 12px 0; color: var(--muted); font-style: italic; font-size: 12.5px; min-height: 0; }
 .interim:not(:empty)::before { content: "🎧 "; }
-.interim.vi { padding-top: 2px; color: var(--text, #e6e6e6); opacity: .8; }
+.interim.vi { padding-top: 2px; color: var(--vi-color, #facc15); opacity: .8; }
+/* Màu chữ bản dịch (Cài đặt): mặc định vàng, lưu ở localStorage ct.viColor */
+.vicolors { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.vicolors .swatch { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid var(--line); }
+.vicolors .swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
+.vicolors input[type=color] { width: 32px; height: 26px; padding: 0; border: 1px solid var(--line); background: none; cursor: pointer; }
+.vicolor-sample { margin-left: 6px; font-weight: 500; color: var(--vi-color, #facc15); }
 .interim.vi:not(:empty)::before { content: "🇻🇳 "; }
 #sumText { width: 100%; box-sizing: border-box; min-height: 300px; }
 
@@ -136,6 +142,13 @@ button.danger { color: #fca5a5; border-color: #7f1d1d; }
 .ktoggle { font-size: 11px; padding: 1px 8px; margin-right: 4px; border-radius: 10px; border: 1px solid var(--muted); background: transparent; color: var(--muted); cursor: pointer; }
 .ktoggle.on { border-color: #2e9d5a; color: #2e9d5a; }
 .folders { display: flex; flex-direction: column; gap: 4px; }
+/* Ghi chú thêm của hồ sơ: mỗi ô một ghi chú */
+.extra-notes { display: flex; flex-direction: column; gap: 8px; }
+.extra-note { display: flex; flex-direction: column; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.extra-note-head { display: flex; gap: 6px; align-items: center; }
+.extra-note-head input { flex: 1; font-weight: 600; }
+.extra-note-head button { padding: 2px 8px; }
+.extra-note textarea { resize: vertical; }
 .folder { display: flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: 12px; }
 .folder span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .folder button { padding: 0 6px; }

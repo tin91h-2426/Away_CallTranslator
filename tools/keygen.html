@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Call Translator – Tạo khoá bản quyền</title>
+<title>BSTcall Translator – Tạo khoá bản quyền</title>
 <style>
 body{font:15px/1.5 system-ui,sans-serif;max-width:720px;margin:24px auto;padding:0 16px;color:#15212c;background:#f6f8f9}
 h1{font-size:22px;margin:0 0 4px}
@@ -18,7 +18,7 @@ th{background:#eef2f5}td.k{font:11px ui-monospace,Consolas,monospace;word-break:
 tr.exp td{color:#d42a20}tr.soon td{color:#b36b00}td button{margin:0;padding:2px 8px;font-size:12px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.ok{color:#1a8a3c;font-weight:600}.bad{color:#d42a20;font-weight:600}
 </style></head><body>
-<h1>Call Translator – Tạo khoá bản quyền</h1>
+<h1>BSTcall Translator – Tạo khoá bản quyền</h1>
 <p class="note">Trang này chạy hoàn toàn trên máy của bạn, không gửi gì lên mạng. Chỉ người giữ tệp khoá bí mật mới tạo được khoá hợp lệ. Đừng gửi tệp khoá bí mật cho bất kỳ ai và đừng đưa nó vào repo.</p>
 <fieldset><legend>1. Khoá bí mật</legend>
 <input type="file" id="f" accept=".json,application/json"> <span id="ks" class="note">Chọn tệp calltranslator-private-key.json</span>
@@ -34,7 +34,7 @@ tr.exp td{color:#d42a20}tr.soon td{color:#b36b00}td button{margin:0;padding:2px 
 <fieldset><legend>3. Khoá gửi cho khách</legend>
 <textarea id="out" readonly placeholder="Khoá sẽ hiện ở đây"></textarea>
 <button id="cp" class="sec">Chép khoá</button> <span id="msg"></span>
-<p class="note">Khách mở Call Translator → ⚙️ Cài đặt → mục Bản quyền → dán khoá → Kích hoạt. Khoá không gắn với máy: ai có khoá cũng dùng được, nên tên khách hàng nằm ngay trong khoá.</p>
+<p class="note">Khách mở BSTcall Translator → ⚙️ Cài đặt → mục Bản quyền → dán khoá → Kích hoạt. Khoá không gắn với máy: ai có khoá cũng dùng được, nên tên khách hàng nằm ngay trong khoá.</p>
 </fieldset>
 <fieldset><legend>4. Sổ khoá đã cấp</legend>
 <p class="note">Mỗi khoá tạo ra được ghi vào sổ này (lưu trong trình duyệt trên máy bạn, <b>mã hoá bằng chính khoá bí mật ở mục 1</b> — ai không có file khoá bí mật thì không mở xem/sửa được sổ, kể cả xem thẳng dữ liệu trình duyệt). Nên bấm <b>Xuất Excel</b> sau mỗi lần cấp khoá để có bản sao lưu; đổi máy hoặc xoá dữ liệu trình duyệt thì dùng <b>Nhập lại</b>.</p>
@@ -68,7 +68,7 @@ $('#f').onchange=async e=>{const f=e.target.files[0];if(!f)return;const txt=awai
     ledgerKey=await deriveLedgerKey(txt);
     $('#ks').textContent='Đã nạp khoá bí mật.';$('#ks').className='ok';
     setLocked(false);$('#i').value=await nextNo();await draw();
-  }catch(x){prv=null;ledgerKey=null;$('#ks').textContent='Tệp này không phải khoá bí mật của Call Translator.';$('#ks').className='bad';setLocked(true);}};
+  }catch(x){prv=null;ledgerKey=null;$('#ks').textContent='Tệp này không phải khoá bí mật của BSTcall Translator.';$('#ks').className='bad';setLocked(true);}};
 $('#go').onclick=async()=>{const n=$('#n').value.trim(),m=$('#msg');m.className='bad';if(!prv){m.textContent='Chưa chọn tệp khoá bí mật.';return;}if(!n){m.textContent='Chưa nhập tên khách hàng.';return;}
   const json=new TextEncoder().encode(JSON.stringify({n,e:$('#e').value||null,i:$('#i').value.trim()||null}));
   const iv=crypto.getRandomValues(new Uint8Array(12));

@@ -19,7 +19,7 @@ function fatal(err) {
     fs.appendFileSync(logFile(), `[${new Date().toISOString()}] ${msg}\n`);
   } catch {}
   try {
-    dialog.showErrorBox('Call Translator bị lỗi', `${msg}\n\nFile log: ${logFile()}`);
+    dialog.showErrorBox('BSTcall Translator bị lỗi', `${msg}\n\nFile log: ${logFile()}`);
   } catch {}
 }
 process.on('uncaughtException', fatal);
@@ -38,9 +38,10 @@ app.on('second-instance', () => {
   }
 });
 
-let settings, DeepgramStream, LocalSTT, GroqSTT, Assistant, EngineHost, loadKnowledge;
+let settings, DeepgramStream, LocalSTT, GroqSTT, Assistant, EngineHost, loadKnowledge, LiveClient;
 try {
   settings = require('./settings');
+  ({ LiveClient } = require('./live-client'));
   ({ DeepgramStream } = require('./deepgram'));
   ({ LocalSTT } = require('./local-stt'));
   ({ GroqSTT } = require('./groq-stt'));
@@ -70,7 +71,14 @@ const HOTKEY = 'CommandOrControl+Shift+Space'; // bật/tắt "Tôi nói" khi đ
 // Mô hình nhận giọng nói: khi đã cài nằm ở resources/models, khi chạy từ mã nguồn nằm ở ./models
 const MODEL_DIR = app.isPackaged ? path.join(process.resourcesPath, 'models') : path.join(__dirname, '..', 'models');
 
+// Đo độ trễ khi thử: đặt biến môi trường CT_TRACE=<đường dẫn file> thì ghi giờ (ms) của mỗi sự kiện chữ/dịch gửi lên giao diện
+const TRACE = process.env.CT_TRACE || '';
 function send(channel, payload) {
+  if (TRACE && /^(transcript|translation):/.test(channel)) {
+    try {
+      fs.appendFileSync(TRACE, JSON.stringify({ t: Date.now(), ch: channel, p: typeof payload === 'string' ? payload : payload && (payload.text || payload.delta || payload.id) }) + '\n');
+    } catch {}
+  }
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
@@ -81,7 +89,7 @@ function createWindow() {
     minWidth: 360,
     minHeight: 420,
     alwaysOnTop: !!settings.getFull().pinned,
-    title: 'Call Translator',
+    title: 'BSTcall Translator',
     backgroundColor: '#0f172a',
     autoHideMenuBar: true,
     webPreferences: {
@@ -111,7 +119,7 @@ ipcMain.handle('phrases:open', () => {
     height: 700,
     minWidth: 300,
     minHeight: 260,
-    title: 'Câu hay dùng – Call Translator',
+    title: 'Câu hay dùng – BSTcall Translator',
     backgroundColor: '#0f172a',
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'phrases-preload.js'), contextIsolation: true, nodeIntegration: false },
@@ -216,6 +224,7 @@ ipcMain.handle('session:start', async () => {
   recentBytes = 0;
   attachProject();
   liveClientOn = cfg.liveClient !== false;
+  live = new LiveClient({ assistant, send, enabled: liveClientOn });
 
   if (useDeepgram) {
     const keyterms = (cfg.glossary || '')
@@ -238,8 +247,8 @@ ipcMain.handle('session:start', async () => {
   dg.removeAllListeners();
   dg.on('status', (s) => send('status', s));
   dg.on('error', (msg) => send('error', msg));
-  dg.on('interim', (text) => clientInterim(text));
-  dg.on('utterance', (text) => handleUtterance(text));
+  dg.on('interim', (text, seg) => clientInterim(text, seg));
+  dg.on('utterance', (text, seg) => handleUtterance(text, seg));
   if (useGroq) dg.on('mode', (local) => send('engine', engineLabel(local)));
   await dg.connect();
   if (dg === localStt) {
@@ -465,23 +474,12 @@ function newAssistant(cfg) {
   });
 }
 
-// Chữ tạm của khách: hiện ngay, và (nếu bật) dịch tạm sang tiếng Việt mỗi ~1,5 s khi có thêm chữ
+// Chữ tạm của khách: hiện ngay, và (nếu bật) dịch tạm liên tục sang tiếng Việt (src/live-client.js)
 let liveClientOn = true;
-let ivLastAt = 0;
-let ivLastText = '';
-function clientInterim(text) {
-  send('transcript:interim', text);
-  if (!liveClientOn || !assistant) return;
-  const t = (text || '').trim();
-  if (!t) {
-    send('translation:interim', '');
-    return;
-  }
-  const now = Date.now();
-  if (t === ivLastText || now - ivLastAt < 1500 || t.split(/\s+/).length < 4) return;
-  ivLastAt = now;
-  ivLastText = t;
-  assistant.translateClientLive(t, (vi) => send('translation:interim', vi));
+let live = null;
+function clientInterim(text, seg) {
+  if (live) live.interim(text, seg);
+  else send('transcript:interim', text || '');
 }
 
 // Biên bản cuộc họp
@@ -567,14 +565,25 @@ function activeProfile() {
   return (cfg.profiles || []).find((p) => p.id === cfg.activeProfile) || null;
 }
 
+// Ghi chú chính (về khách hàng, đứng đầu vì bản dịch chỉ lấy 800 ký tự đầu) + các ô "Ghi chú thêm" (extraNotes), mỗi ô một mục có tiêu đề
+function profileNotes(p) {
+  const parts = [];
+  if (p.notes) parts.push(p.notes);
+  for (const n of p.extraNotes || []) {
+    if (n && n.text) parts.push(`--- ${n.title || 'Ghi chú'} ---\n${n.text}`);
+  }
+  return parts.join('\n\n');
+}
+
 function attachProject() {
   if (!assistant) return;
   const p = activeProfile();
   if (!p) return assistant.setProject(null);
   assistant.setProject({
     name: p.name,
-    notes: p.notes,
-    docs: settings.getFull().useDocs !== false && knowledge.profileId === p.id ? knowledge.text : '',
+    notes: profileNotes(p),
+    // tài liệu ít: gửi hết (docs); nhiều: chỉ gửi đoạn liên quan mỗi lần gọi (index)
+    ...(settings.getFull().useDocs !== false && knowledge.profileId === p.id ? { docs: knowledge.text, index: knowledge.index } : {}),
   });
 }
 
@@ -595,16 +604,21 @@ async function reloadKnowledge() {
       last = Date.now();
       send('knowledge:progress', { profileId: p.id, ...prog });
     }
-  });
+  }, { cacheFile: path.join(app.getPath('userData'), 'knowledge-cache.json') }); // đọc một lần rồi nhớ, chỉ đọc lại file mới/đã sửa
   if (token !== loadingToken) return null; // đã chọn hồ sơ khác trong lúc đang đọc
   const stats = {
     files: res.used.length,
     approxTokens: res.approxTokens,
+    mode: res.mode, // 'full': gửi hết; 'search': chỉ gửi đoạn liên quan
+    perCallTokens: res.mode === 'full' ? res.approxTokens : 8000, // đo thật: ~16k ký tự đoạn tài liệu ≈ 8k token (bảng số liệu tốn token hơn chữ thường)
+    chunks: res.chunks,
+    fromCache: res.fromCache,
+    readNow: res.readNow,
     used: res.used.slice(0, 200),
     skipped: res.skipped.slice(0, 200),
     loadedAt: Date.now(),
   };
-  knowledge = { profileId: p.id, text: res.text, stats };
+  knowledge = { profileId: p.id, text: res.text, index: res.index, stats };
   attachProject();
   send('knowledge:status', { profileId: p.id, stats });
   return stats;
@@ -648,6 +662,7 @@ ipcMain.handle('conversation:manual', (_e, text) => {
 
 function stopSession() {
   if (assistant) assistant.stop();
+  if (live) live.stop();
   send('translation:interim', '');
   if (dg) {
     dg.close();
@@ -656,14 +671,19 @@ function stopSession() {
   send('status', 'stopped');
 }
 
-function handleUtterance(text) {
+function handleUtterance(text, seg) {
   const id = ++utteranceId;
-  ivLastText = '';
-  ivLastAt = 0;
-  send('translation:interim', '');
   send('transcript:final', { id, text });
+  if (live) live.final(seg);
+  else send('translation:interim', '');
+  let first = true;
   assistant.process(text, {
-    onTranslation: (delta) => send('translation:delta', { id, delta }),
+    onTranslation: (delta) => {
+      // bản dịch tạm của đoạn này giữ trên màn hình tới khi bản dịch chốt bắt đầu hiện
+      if (first && live) live.finalShown(seg);
+      first = false;
+      send('translation:delta', { id, delta });
+    },
     onTranslationDone: () => send('translation:done', { id }),
     onSuggestions: (list) => send('suggestions', { id, list }),
     onError: (msg) => send('error', msg),

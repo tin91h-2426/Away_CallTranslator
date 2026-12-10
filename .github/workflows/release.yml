@@ -44,7 +44,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           V=$(node -p "require('./package.json').version")
-          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --target "$GITHUB_SHA" --title "v$V" --notes "Call Translator v$V"
+          gh release view "v$V" >/dev/null 2>&1 || gh release create "v$V" --target "$GITHUB_SHA" --title "v$V" --notes "BSTcall Translator v$V"
 
       - name: Mã hoá mã nguồn của app (chỉ trên máy build, không commit lại) để chống xem/dịch ngược
         run: node tools/obf.js

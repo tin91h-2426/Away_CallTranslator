@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
-  <title>Call Translator</title>
+  <title>BSTcall Translator</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -180,6 +180,17 @@
       </select>
       <label><input type="checkbox" id="setGpu" /> Nhận giọng bằng card đồ hoạ nếu máy có card rời (chế độ chạy trên máy). Lỗi thì tự về CPU.</label>
       <label><input type="checkbox" id="setLiveClient" /> Dịch ngay khi khách còn đang nói (hiện bản dịch tạm, tốn thêm lượt gọi AI)</label>
+      <label>Màu chữ bản dịch</label>
+      <div class="vicolors" id="viColors">
+        <button type="button" class="swatch" data-c="#facc15" title="Vàng (mặc định)" style="background:#facc15"></button>
+        <button type="button" class="swatch" data-c="#f8fafc" title="Trắng" style="background:#f8fafc"></button>
+        <button type="button" class="swatch" data-c="#4ade80" title="Xanh lá" style="background:#4ade80"></button>
+        <button type="button" class="swatch" data-c="#38bdf8" title="Xanh dương" style="background:#38bdf8"></button>
+        <button type="button" class="swatch" data-c="#fb923c" title="Cam" style="background:#fb923c"></button>
+        <button type="button" class="swatch" data-c="#f472b6" title="Hồng" style="background:#f472b6"></button>
+        <input type="color" id="viColorPick" title="Chọn màu khác" />
+        <span class="vicolor-sample" id="viColorSample">Bản dịch mẫu</span>
+      </div>
       <label>Thuật ngữ riêng (mỗi dòng một từ, hoặc "từ = nghĩa tiếng Việt"; giúp nhận giọng và dịch đúng tên, thuật ngữ)</label>
       <textarea id="setGlossary" rows="4" placeholder="VD:&#10;RFI = yêu cầu làm rõ&#10;setout = bản vẽ định vị&#10;Colorbond&#10;Moorgate"></textarea>
       <label>Giới thiệu công việc của bạn (giúp gợi ý trả lời sát hơn)</label>
@@ -207,6 +218,9 @@
       <input id="pName" type="text" placeholder="VD: Anh John – Dự án nhà phố Lot 5" />
       <label>Ghi chú về khách hàng và dự án</label>
       <textarea id="pNotes" rows="5" placeholder="VD: John là chủ thầu, nói nhanh, hay hỏi tiến độ. Dự án nhà phố Lot 5: bản vẽ mặt đứng A2.01–A2.04. Đã thống nhất gửi Rev C trước thứ Sáu…"></textarea>
+      <label>Ghi chú thêm (biên bản họp, email, chat… dán chữ vào, mỗi ô một ghi chú)</label>
+      <div id="pExtraNotes" class="extra-notes"></div>
+      <button id="pAddNote">+ Thêm ghi chú</button>
       <label>Thư mục tài liệu (app đọc PDF, Word, Excel, CSV, txt, email .msg/.eml)</label>
       <div id="pFolders" class="folders"></div>
       <button id="pAddFolder">+ Thêm thư mục</button>

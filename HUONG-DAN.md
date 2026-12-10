@@ -1,4 +1,4 @@
-# Call Translator: dịch cuộc gọi Teams tiếng Anh sang tiếng Việt
+# BSTcall Translator: dịch cuộc gọi Teams tiếng Anh sang tiếng Việt
 
 Đây là cửa sổ nổi luôn nằm trên cùng, nghe giọng khách nói qua Teams, rồi:
 1. hiện câu tiếng Anh khách vừa nói,
@@ -6,7 +6,7 @@
 3. gợi ý 3 câu trả lời tiếng Anh (bấm vào là copy).
 
 ## Cài trên Windows (không cần quyền admin)
-1. Tải `CallTranslator-Setup-x.y.z.exe` (mục Releases trên GitHub, hoặc file được gửi cho bạn).
+1. Tải `BSTcallTranslator-Setup-x.y.z.exe` (mục Releases trên GitHub, hoặc file được gửi cho bạn).
 2. Bấm đúp để cài. App được cài cho riêng tài khoản của bạn, **không cần quyền admin**, và tạo lối tắt trên Desktop.
    Nếu Windows hiện "Windows protected your PC", bấm **More info → Run anyway**
    (cảnh báo này xuất hiện vì file chưa được ký số, không phải lỗi).

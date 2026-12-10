@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('api', {
   manual: (text) => ipcRenderer.invoke('conversation:manual', text),
   openPhrases: () => ipcRenderer.invoke('phrases:open'),
   openRecorder: () => ipcRenderer.invoke('rec:open'),
+  openKeyPage: (k) => ipcRenderer.invoke('key:page', k),
+  licCheck: (o) => ipcRenderer.invoke('lic:check', o),
   replay: () => ipcRenderer.invoke('audio:replay'),
   askDocs: (q) => ipcRenderer.invoke('doc:ask', q),
   exportWord: (d) => ipcRenderer.invoke('export:word', d),

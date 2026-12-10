@@ -14,7 +14,9 @@ const CHUNK_CHARS = 1200; // mỗi đoạn tài liệu
 const CACHE_VERSION = 1;
 const MAX_FILE_BYTES = 40 * 1024 * 1024; // bỏ qua file > 40 MB
 const MAX_FILES_SCANNED = 3000;
-const MAX_DEPTH = 6;
+// Chỉ đọc thư mục đã chọn + 1 lớp thư mục con (không đọc sâu hơn): thư mục dự án thường có rất nhiều lớp con
+// (bản cũ, backup, file gửi đi…), đọc hết thì tốn thời gian và tốn token.
+const MAX_DEPTH = 1;
 
 const TEXT_EXT = new Set(['.txt', '.md', '.csv', '.tsv', '.json', '.log']);
 const SUPPORTED = new Set([...TEXT_EXT, '.pdf', '.docx', '.xlsx', '.xlsm', '.msg', '.eml']);

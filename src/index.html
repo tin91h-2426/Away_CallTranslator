@@ -133,11 +133,11 @@
         <option value="gemini">Chỉ Google Gemini (miễn phí, không cần key Anthropic)</option>
       </select>
       <div id="anBox" class="col">
-        <label>Anthropic API key <small id="anSet"></small></label>
+        <label>Anthropic API key <small id="anSet"></small> <a href="#" class="keylink" data-key="anthropic">🔑 Lấy key Claude</a></label>
         <input id="setAnthropic" type="password" placeholder="Dán key Anthropic (để trống = giữ key cũ)" />
       </div>
       <div id="aiGroqBox" class="col hidden">
-        <label>Groq API key (dùng chung với bộ nhận giọng Groq ở dưới) <small id="gqSet2"></small></label>
+        <label>Groq API key (dùng chung với bộ nhận giọng Groq ở dưới) <small id="gqSet2"></small> <a href="#" class="keylink" data-key="groq">🔑 Lấy key Groq miễn phí</a></label>
         <input id="setGroqAi" type="password" placeholder="Dán key Groq (để trống = giữ key cũ). Lấy miễn phí ở console.groq.com" />
         <label>Model Groq cho gợi ý trả lời / biên bản</label>
         <input id="setGroqModel" type="text" placeholder="openai/gpt-oss-120b" />
@@ -146,7 +146,7 @@
         <small class="kstatus">Chế độ Tự động cũng dùng key này: Claude hết hạn mức hoặc quá tải thì tự chuyển sang đây trong 2 phút rồi thử lại Claude. Groq không chính xác và không hỗ trợ nhiều tính năng nâng cao bằng Claude, nhưng miễn phí. Xem danh sách model hiện có ở console.groq.com/docs/models nếu model trên báo không tìm thấy.</small>
       </div>
       <div id="aiGeminiBox" class="col hidden">
-        <label>Google Gemini API key <small id="gmSet"></small></label>
+        <label>Google Gemini API key <small id="gmSet"></small> <a href="#" class="keylink" data-key="gemini">🔑 Lấy key Gemini miễn phí</a></label>
         <input id="setGemini" type="password" placeholder="Dán key Gemini (để trống = giữ key cũ). Lấy miễn phí ở aistudio.google.com/apikey" />
         <label>Model Gemini cho gợi ý trả lời / biên bản</label>
         <input id="setGeminiModel" type="text" placeholder="gemini-flash-latest" />
@@ -162,7 +162,7 @@
         <option value="deepgram">Deepgram online: cần thêm key Deepgram (tính phí)</option>
       </select>
       <div id="groqBox" class="col hidden">
-        <label>Groq API key <small id="gqSet"></small></label>
+        <label>Groq API key <small id="gqSet"></small> <a href="#" class="keylink" data-key="groq">🔑 Lấy key Groq miễn phí</a></label>
         <input id="setGroq" type="password" placeholder="Dán key Groq (để trống = giữ key cũ). Lấy miễn phí ở console.groq.com" />
         <small class="kstatus">Chế độ Tự động cũng dùng key này: có key thì ưu tiên Groq, không có key thì chạy trên máy. Âm thanh cuộc họp được gửi lên Groq để nhận giọng. Gói miễn phí có giới hạn số lần gọi mỗi phút/ngày; hết hạn mức (hoặc mất mạng) thì app tự chuyển sang nhận giọng trên máy, sau 2 phút thử Groq lại. Chế độ này không có chữ chạy tạm.</small>
       </div>
@@ -208,10 +208,14 @@
       <textarea id="setContext" rows="4" placeholder="VD: Tôi là kỹ sư dựng hình Revit/BIM, làm việc với khách hàng ở Úc về bản vẽ nhà ở, khung thép nhẹ…"></textarea>
       <label>Bản quyền</label>
       <div id="licStatus" class="kstatus"></div>
-      <textarea id="licKey" rows="2" placeholder="Dán khoá bản quyền vào đây (bắt đầu bằng CT1-)"></textarea>
-      <div class="modal-actions" style="justify-content:flex-start">
-        <button id="licActivate" type="button">Kích hoạt</button>
-        <button id="licRemove" type="button">Gỡ khoá</button>
+      <div class="kstatus">Mã máy: <a href="#" id="licMid" class="licmid"></a> <button id="licRecheck" type="button" class="licre">Kiểm tra lại</button></div>
+      <div id="licErr" class="kstatus licerr"></div>
+      <div id="licKeyBox" class="col">
+        <textarea id="licKey" rows="2" placeholder="Dán khoá bản quyền vào đây (bắt đầu bằng CT1-)"></textarea>
+        <div class="modal-actions" style="justify-content:flex-start">
+          <button id="licActivate" type="button">Kích hoạt</button>
+          <button id="licRemove" type="button">Gỡ khoá</button>
+        </div>
       </div>
       <div class="kstatus" id="versionText"></div>
       <div class="modal-actions">
@@ -232,7 +236,7 @@
       <label>Ghi chú thêm (biên bản họp, email, chat… dán chữ vào, mỗi ô một ghi chú)</label>
       <div id="pExtraNotes" class="extra-notes"></div>
       <button id="pAddNote">+ Thêm ghi chú</button>
-      <label>Thư mục tài liệu (app đọc PDF, Word, Excel, CSV, txt, email .msg/.eml)</label>
+      <label>Thư mục tài liệu (app đọc PDF, Word, Excel, CSV, txt, email .msg/.eml). Chỉ đọc thư mục đã chọn và 1 lớp thư mục con bên trong, không đọc sâu hơn.</label>
       <div id="pFolders" class="folders"></div>
       <button id="pAddFolder">+ Thêm thư mục</button>
       <details class="tips">

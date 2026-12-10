@@ -16,7 +16,7 @@ const SRC = path.join(__dirname, '..', 'src');
 const NODE_FILES = [
   'main.js', 'preload.js', 'phrases-preload.js', 'recorder-preload.js', 'settings.js', 'ai.js',
   'local-stt.js', 'engine-host.js', 'stt-engine.js', 'stt-worker.js',
-  'deepgram.js', 'groq-stt.js', 'groq-chat.js', 'knowledge.js', 'live-client.js',
+  'deepgram.js', 'groq-stt.js', 'groq-chat.js', 'knowledge.js', 'live-client.js', 'license-online.js',
 ];
 // target 'browser': runs in a renderer <script> or an AudioWorklet, no require/module system
 const BROWSER_FILES = ['renderer.js', 'phrases.js', 'phrases-win.js', 'audio-worklet.js', 'recorder.js'];
@@ -25,7 +25,7 @@ const RESERVED = [
   'main\\.js', 'preload\\.js', 'phrases-preload\\.js', 'recorder-preload\\.js', 'recorder\\.js', 'recorder\\.html', 'icon\\.png', 'phrases-win\\.js', 'phrases\\.js',
   'renderer\\.js', 'audio-worklet\\.js', 'settings\\.js', 'ai\\.js', 'local-stt\\.js',
   'engine-host\\.js', 'stt-engine\\.js', 'stt-worker\\.js', 'deepgram\\.js', 'groq-stt\\.js', 'groq-chat\\.js',
-  'knowledge\\.js', 'live-client\\.js', 'index\\.html', 'phrases\\.html', 'styles\\.css',
+  'knowledge\\.js', 'live-client\\.js', 'license-online\\.js', 'index\\.html', 'phrases\\.html', 'styles\\.css',
 ];
 
 function run(file, target) {

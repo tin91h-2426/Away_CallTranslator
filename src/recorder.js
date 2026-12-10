@@ -52,7 +52,23 @@ async function loadMics() {
     o.textContent = d.label || 'Micro';
     $('recMicSel').appendChild(o);
   }
+  if (!devs.length) {
+    const o = document.createElement('option');
+    o.value = '';
+    o.textContent = 'Không thấy micro nào (chưa cắm, hoặc Windows chặn quyền micro)';
+    $('recMicSel').appendChild(o);
+  }
   if (devs.some((d) => d.deviceId === keep)) $('recMicSel').value = keep;
+}
+
+// Mở micro đã chọn; micro đó không còn thì thử micro mặc định; không có micro nào thì trả null (vẫn ghi hình + tiếng khách)
+async function openMic() {
+  const opt = { echoCancellation: true, noiseSuppression: true };
+  const id = $('recMicSel').value;
+  if (id) {
+    try { return await navigator.mediaDevices.getUserMedia({ audio: { ...opt, deviceId: { exact: id } } }); } catch {}
+  }
+  try { return await navigator.mediaDevices.getUserMedia({ audio: opt }); } catch { return null; }
 }
 
 const fmt = (ms) => new Date(ms).toISOString().slice(11, 19);
@@ -76,12 +92,13 @@ async function start() {
     const tracks = [...disp.getVideoTracks()];
     const sources = [];
     if (wantSys && disp.getAudioTracks().length) sources.push(new MediaStream(disp.getAudioTracks()));
+    let noMic = false;
     if (wantMic) {
-      const mic = await navigator.mediaDevices.getUserMedia({
-        audio: { deviceId: $('recMicSel').value ? { exact: $('recMicSel').value } : undefined, echoCancellation: true, noiseSuppression: true },
-      });
-      streams.push(mic);
-      sources.push(mic);
+      const mic = await openMic();
+      if (mic) {
+        streams.push(mic);
+        sources.push(mic);
+      } else noMic = true;
     }
     if (sources.length) {
       // trộn tiếng khách + tiếng mình thành một kênh tiếng trong file
@@ -106,7 +123,7 @@ async function start() {
     startedAt = Date.now();
     tick = setInterval(update, 500);
     setRecording(true);
-    msg('Đang ghi: ' + file.split(/[\\/]/).pop());
+    msg('Đang ghi: ' + file.split(/[\\/]/).pop() + (noMic ? '. Không mở được micro nên chỉ ghi hình và tiếng máy. Kiểm tra micro đã cắm chưa, và Windows: Cài đặt → Quyền riêng tư → Micro → cho phép ứng dụng dùng micro.' : ''), noMic);
   } catch (err) {
     cleanup();
     setRecording(false);

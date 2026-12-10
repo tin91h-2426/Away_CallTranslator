@@ -135,7 +135,7 @@ const LIC_PUB = {
   crv: 'P-256',
 };
 const LIC_AES = { key_ops: ['encrypt', 'decrypt'], ext: true, alg: 'A256GCM', kty: 'oct', k: 'OVmCtDrWz3L1wCQ1-b0nWZ_AYQNEcq-NBlE3aA53-eE' };
-const LIC = { who: null, exp: null, ok: false, left: TRIAL_DAYS, id: null };
+const LIC = { who: null, exp: null, ok: false, left: TRIAL_DAYS, id: null, mid: '', on: null, stale: false, err: null };
 const licB64d = (t) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 async function licReadKey(k) {
   try {
@@ -159,7 +159,7 @@ const licDayNow = () => {
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 };
-async function licLoad() {
+async function licLoad(force) {
   let k = null;
   let t0 = 0;
   try {
@@ -178,12 +178,48 @@ async function licLoad() {
   LIC.id = o ? o.i || null : null;
   LIC.ok = !!o && (!o.e || o.e >= licDayNow());
   LIC.left = Math.max(0, TRIAL_DAYS - Math.floor(Math.abs(Date.now() - t0) / 864e5));
+  // Bản quyền online (server quản lý): có câu trả lời còn hạn thì theo server; khoá cũ (nếu có) gửi lên để server tự kích hoạt máy này
+  try {
+    const r = await window.api.licCheck({ k: LIC.ok ? k : null, t0, force: !!force });
+    LIC.mid = r.mid || '';
+    LIC.on = r.state || null;
+    LIC.stale = !!r.stale;
+    LIC.err = r.err || null;
+    if (LIC.on) localStorage.setItem('ct.onl', '1');
+  } catch {}
   return LIC;
 }
-const licFree = () => LIC.ok || LIC.left > 0;
+// Đã từng kiểm online: chỉ theo server (quá 7 ngày không kiểm được thì khoá). Chưa từng kết nối được: dùng thử / khoá cũ trên máy.
+const licFree = () => (LIC.on ? LIC.on.ok : LIC.stale || localStorage.getItem('ct.onl') === '1' ? false : LIC.ok || LIC.left > 0);
+function licWhy() {
+  const o = LIC.on;
+  if (o && o.s === 'blocked') return 'Máy này đã bị tắt bản quyền. Liên hệ người cấp nếu cần dùng lại.';
+  if (o && o.s === 'active') return 'Bản quyền máy này đã hết hạn' + (o.exp ? ' ngày ' + licVnDate(o.exp) : '') + '. Liên hệ người cấp để gia hạn.';
+  if (o) return 'Đã hết ' + TRIAL_DAYS + ' ngày dùng thử. Gửi mã máy (⚙️ Cài đặt → Bản quyền) cho người cấp để kích hoạt.';
+  if (LIC.stale || localStorage.getItem('ct.onl') === '1') return 'Đã quá 7 ngày chưa kiểm tra được bản quyền. Kết nối mạng rồi bấm "Kiểm tra lại" trong ⚙️ Cài đặt.';
+  return 'Đã hết ' + TRIAL_DAYS + ' ngày dùng thử. Mở ⚙️ Cài đặt để kích hoạt.';
+}
 const licVnDate = (d) => (d ? d.split('-').reverse().join('/') : '');
 function renderLicStatus() {
   const st = $('licStatus');
+  $('licMid').textContent = LIC.mid ? LIC.mid.slice(0, 12) : '…';
+  $('licMid').title = LIC.mid ? 'Mã máy đầy đủ: ' + LIC.mid + '. Bấm để chép.' : '';
+  // đã quản lý online thì không cần dán khoá nữa
+  $('licKeyBox').classList.toggle('hidden', !!(LIC.on || LIC.stale));
+  $('licErr').textContent = LIC.err && !LIC.on ? 'Chưa kiểm tra được online: ' + LIC.err + '.' : '';
+  const o = LIC.on;
+  if (o) {
+    st.textContent = !o.ok
+      ? licWhy()
+      : o.s === 'active'
+        ? 'Đã kích hoạt' + (o.who ? ' cho ' + o.who : '') + '. ' + (o.exp ? 'Hạn dùng đến ' + licVnDate(o.exp) + '.' : 'Không giới hạn thời gian.')
+        : 'Bản dùng thử: còn ' + o.left + ' ngày.';
+    return;
+  }
+  if (LIC.stale || localStorage.getItem('ct.onl') === '1') {
+    st.textContent = licWhy();
+    return;
+  }
   $('licRemove').hidden = !LIC.who;
   st.textContent = LIC.ok
     ? 'Đã kích hoạt. Cấp cho: ' + LIC.who + (LIC.id ? ' (số ' + LIC.id + ')' : '') + '. ' + (LIC.exp ? 'Hạn dùng đến ' + licVnDate(LIC.exp) + '.' : 'Không giới hạn thời gian.')
@@ -208,6 +244,23 @@ $('licActivate').onclick = async () => {
   renderLicStatus();
   $('licKey').value = '';
 };
+$('licRecheck').onclick = async () => {
+  $('licRecheck').disabled = true;
+  await licLoad(true);
+  renderLicStatus();
+  $('licRecheck').disabled = false;
+};
+$('licMid').onclick = () => LIC.mid && navigator.clipboard.writeText(LIC.mid).then(() => ($('licMid').textContent = 'đã chép ✓'));
+// kiểm tra online khi mở app và 3 giờ một lần: máy bị tắt bản quyền thì dừng ngay cả khi đang nghe
+async function licTick(force) {
+  await licLoad(force);
+  if (!licFree()) {
+    if (running) await toggle();
+    showError(licWhy());
+  }
+}
+setTimeout(() => licTick(true), 3000);
+setInterval(() => licTick(true), 3 * 3600e3);
 $('licRemove').onclick = async () => {
   try {
     localStorage.removeItem('ct.lic');
@@ -231,7 +284,7 @@ async function toggle() {
   }
   await licLoad();
   if (!licFree()) {
-    showError('Đã hết ' + TRIAL_DAYS + ' ngày dùng thử. Mở ⚙️ Cài đặt để nhập khoá bản quyền.');
+    showError(licWhy());
     openSettings();
     return;
   }
@@ -908,6 +961,7 @@ $('sumMail').onclick = async () => {
 $('btnPhrases').onclick = () => window.api.openPhrases();
 // Ghi màn hình: cửa sổ riêng; nút ⏺ đỏ nhấp nháy khi đang ghi
 $('btnRec').onclick = () => window.api.openRecorder();
+document.querySelectorAll('.keylink').forEach((a) => { a.onclick = (e) => { e.preventDefault(); window.api.openKeyPage(a.dataset.key); }; });
 window.api.on('rec:state', (on) => {
   $('btnRec').classList.toggle('recording', !!on);
   $('btnRec').title = on ? 'Đang ghi màn hình – bấm để mở cửa sổ ghi' : 'Ghi màn hình + tiếng khách + tiếng của tôi (mở cửa sổ riêng, chọn màn hình)';
@@ -1017,7 +1071,7 @@ let profiles = [];
 let activeProfileId = '';
 let editing = null; // hồ sơ đang sửa trong bảng
 let kStats = null;
-let useDocs = true; // settings.useDocs: AI có đọc tài liệu dự án không
+let useDocs = false; // settings.useDocs: AI có đọc tài liệu dự án không
 
 function newId() {
   return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -1189,7 +1243,7 @@ function renderKStatus(progress) {
   tg.textContent = useDocs ? 'Tài liệu: BẬT' : 'Tài liệu: TẮT';
   tg.title = useDocs
     ? 'AI đang dùng tài liệu dự án khi gợi ý / hỏi nhanh / biên bản (tài liệu nhiều thì chỉ gửi đoạn liên quan). Bấm để tắt.'
-    : 'AI không đọc tài liệu dự án, chỉ dùng ghi chú của hồ sơ (đỡ tốn token). Bấm để bật.';
+    : 'AI không đọc tài liệu dự án, chỉ dùng ghi chú của hồ sơ (đỡ tốn token). Bấm để bật cho lần mở app này (mở lại app thì tự tắt).';
   tg.onclick = async () => {
     useDocs = !useDocs;
     renderKStatus();
@@ -1344,7 +1398,7 @@ $('updateClose').onclick = () => {
   $('btnPin').classList.toggle('active', !!s.pinned);
   profiles = s.profiles || [];
   activeProfileId = s.activeProfile || '';
-  useDocs = s.useDocs !== false;
+  useDocs = s.useDocs === true;
   renderProfileSelect();
   const ks = await window.api.projectStatus();
   if (ks.profileId === activeProfileId) kStats = ks.stats;

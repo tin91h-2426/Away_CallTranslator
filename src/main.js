@@ -233,6 +233,8 @@ ipcMain.handle('phrases:pin', (_e, on) => {
 });
 
 app.whenReady().then(() => {
+  // Tài liệu dự án luôn TẮT mỗi lần mở app cho đỡ tốn token; cần thì bấm "Tài liệu: TẮT" để bật trong phiên này
+  settings.save({ useDocs: false });
   // Khi trang gọi getDisplayMedia: trả về màn hình chính + âm thanh hệ thống (loopback, Windows)
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
     try {
@@ -283,6 +285,7 @@ app.on('window-all-closed', () => {
 // ---------------- IPC ----------------
 
 ipcMain.handle('settings:get', () => settings.getPublic());
+ipcMain.handle('lic:check', (_e, o) => require('./license-online').check(o || {}));
 ipcMain.handle('settings:save', (_e, data) => {
   const before = JSON.stringify(activeProfile());
   const out = settings.save(data);
@@ -435,6 +438,13 @@ ipcMain.handle('export:word', async (_e, { html, name }) => {
   fs.writeFileSync(r.filePath, '\ufeff' + String(html), 'utf8');
   return r.filePath;
 });
+// Trang lấy API key: chỉ mở đúng 3 địa chỉ cố định này
+const KEY_PAGES = {
+  anthropic: 'https://console.anthropic.com/settings/keys',
+  groq: 'https://console.groq.com/keys',
+  gemini: 'https://aistudio.google.com/apikey',
+};
+ipcMain.handle('key:page', (_e, k) => (KEY_PAGES[k] ? shell.openExternal(KEY_PAGES[k]).then(() => true) : false));
 ipcMain.handle('export:mail', (_e, { subject, body }) => {
   const url = 'mailto:?subject=' + encodeURIComponent(String(subject || '')) + '&body=' + encodeURIComponent(String(body || '').slice(0, 1500));
   return shell.openExternal(url).then(() => true);
@@ -705,7 +715,7 @@ function attachProject() {
     name: p.name,
     notes: profileNotes(p),
     // tài liệu ít: gửi hết (docs); nhiều: chỉ gửi đoạn liên quan mỗi lần gọi (index)
-    ...(settings.getFull().useDocs !== false && knowledge.profileId === p.id ? { docs: knowledge.text, index: knowledge.index } : {}),
+    ...(settings.getFull().useDocs === true && knowledge.profileId === p.id ? { docs: knowledge.text, index: knowledge.index } : {}),
   });
 }
 

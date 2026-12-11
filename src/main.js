@@ -631,8 +631,27 @@ function setUpdate(patch) {
   send('update:state', updateState);
 }
 
+// sau khi đã lên bản mới: xoá file cài cũ trình cập nhật để lại (thư mục <tên app>-updater trong LocalAppData), giữ bản mới hơn đang chờ cài.
+// Lúc app vừa mở, trình cài có thể còn giữ file: xoá từng file một, rồi làm lại sau 1 phút và 5 phút.
+function cleanUpdCache() {
+  const run = () => {
+    try {
+      const dir = path.join(process.env.LOCALAPPDATA || app.getPath('temp'), 'call-translator-updater');
+      if (!fs.existsSync(dir)) return;
+      const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+      const pend = path.join(dir, 'pending');
+      try { const info = JSON.parse(fs.readFileSync(path.join(pend, 'update-info.json'), 'utf8')); const m = /(\d+\.\d+\.\d+)/.exec(info.fileName || ''); if (m && newer(m[1], app.getVersion())) return; } catch (e) {}
+      const del = f => { try { fs.rmSync(f, { recursive: true, force: true }); } catch (e) {} };
+      if (fs.existsSync(pend)) { for (const f of fs.readdirSync(pend)) del(path.join(pend, f)); del(pend); }
+      del(path.join(dir, 'installer.exe'));
+    } catch (e) {}
+  };
+  run(); setTimeout(run, 60 * 1000); setTimeout(run, 5 * 60 * 1000);
+}
+
 function initUpdater() {
   if (!app.isPackaged) return; // đang chạy từ mã nguồn thì bỏ qua
+  cleanUpdCache();
   try {
     ({ autoUpdater: updater } = require('electron-updater'));
   } catch (err) {

@@ -7,6 +7,7 @@ let running = false;
 let mediaStream = null;
 let micExtraStream = null; // chỉ dùng khi nguồn là "hệ thống + micro", để dừng track lúc Dừng nghe
 let audioCtx = null;
+let sysGain = null; // bù lại tiếng hệ thống cho bộ nhận giọng khi Nghe dịch đang hạ tiếng các app khác
 let platform = 'win32';
 const turns = new Map(); // id -> phần tử .vi
 // Nhật ký cuộc họp để lưu ra file: [{ t, who: 'client' | 'me', en, vi }]
@@ -89,11 +90,14 @@ async function startAudio() {
   await audioCtx.audioWorklet.addModule('audio-worklet.js');
   const node = new AudioWorkletNode(audioCtx, 'pcm-downsampler');
   node.port.onmessage = (e) => {
-    window.api.sendAudio(e.data.pcm);
+    // đang đọc bản dịch ra loa mặc định: gửi im lặng để bộ nhận giọng không nghe lại chính tiếng đọc
+    window.api.sendAudio(ttsGated() ? new ArrayBuffer(e.data.pcm.byteLength) : e.data.pcm);
     $('meterBar').style.width = Math.min(100, e.data.level * 300) + '%';
   };
   const src = audioCtx.createMediaStreamSource(new MediaStream(mediaStream.getAudioTracks()));
-  src.connect(node);
+  sysGain = audioCtx.createGain();
+  sysGain.gain.value = ttsBoost();
+  src.connect(sysGain).connect(node);
   if (source === SYSTEM_AUDIO_MIC) {
     // createMediaStreamSource chỉ lấy track đầu tiên của một MediaStream, nên để gộp micro vào cùng lúc
     // phải mở một stream micro riêng và nối thêm một source node nữa vào cùng node: Web Audio tự cộng
@@ -471,6 +475,10 @@ async function openSettings() {
   $('setGlossary').value = s.glossary || '';
   $('setLiveClient').checked = s.liveClient !== false;
   $('setGpu').checked = s.useGpu !== false;
+  $('setAzure').value = '';
+  $('azSet').textContent = s.azureKeySet ? '✓ đã lưu' : '';
+  $('setAzureRegion').value = s.azureRegion || 'southeastasia';
+  ttsSettingsLoad();
   $('licKey').value = '';
   await licLoad();
   renderLicStatus();
@@ -488,6 +496,8 @@ async function saveSettings() {
     geminiKey: $('setGemini').value,
     geminiModel: $('setGeminiModel').value.trim(),
     geminiTranslateModel: $('setGeminiTranslateModel').value.trim(),
+    azureKey: $('setAzure').value,
+    azureRegion: $('setAzureRegion').value.trim().toLowerCase() || 'southeastasia',
     model: $('setModel').value,
     translateModel: $('setTranslateModel').value,
     sttLanguage: $('setLang').value,
@@ -555,6 +565,163 @@ async function saveSettings() {
   $('viColorPick').oninput = (e) => choose(e.target.value);
 })();
 
+// ---------- Nghe dịch: đọc bản dịch bằng giọng Hoài My (Azure Speech, gọi qua main.js) ----------
+const tts = { on: false, q: [], busy: false, audio: null, read: new Set(), gateUntil: 0, speaking: false };
+function ttsGated() {
+  return tts.speaking || Date.now() < tts.gateUntil;
+}
+function ttsBtn() {
+  const b = $('btnTts');
+  b.classList.toggle('on', tts.on);
+  b.textContent = tts.on ? '🔊 Đang nghe dịch' : '🔈 Nghe dịch';
+}
+function ttsStop() {
+  tts.q = [];
+  if (tts.audio) tts.audio.pause();
+}
+// mặc định đọc nhanh (+25%) cho kịp khách nói; bật Nghe dịch thì tiếng các app khác (tiếng khách) nhỏ lại còn 35%, giọng đọc to 100%
+const ttsRate = () => (localStorage.getItem('ct.ttsRate') === null ? 25 : Number(localStorage.getItem('ct.ttsRate')) || 0);
+const ttsVol = () => (localStorage.getItem('ct.ttsVol2') === null ? 100 : Math.max(5, Math.min(100, Number(localStorage.getItem('ct.ttsVol2')) || 100)));
+const ttsDuckLvl = () => (localStorage.getItem('ct.ttsDuck') === null ? 35 : Math.max(5, Math.min(100, Number(localStorage.getItem('ct.ttsDuck')) || 35)));
+// tiếng khách bị hạ trước khi vào âm thanh hệ thống: khuếch đại lại cho bộ nhận giọng nghe như cũ
+const ttsBoost = () => (tts.on ? 100 / ttsDuckLvl() : 1);
+function ttsApplyDuck() {
+  window.api.ttsDuck(tts.on ? ttsDuckLvl() / 100 : 1).catch(() => {});
+  if (sysGain) sysGain.gain.value = ttsBoost();
+}
+function ttsFetch(text) {
+  const p = window.api.ttsSpeak(text, ttsRate());
+  p.catch(() => {}); // lỗi được báo lúc tới lượt đọc
+  return p;
+}
+function ttsSay(text) {
+  text = String(text || '').trim();
+  if (!text) return;
+  // lấy tiếng ngay khi có câu (song song với câu đang đọc), tới lượt là phát liền
+  tts.q.push({ text, p: ttsFetch(text) });
+  if (tts.q.length > 4) tts.q.splice(0, tts.q.length - 4); // đọc chậm hơn khách nói: bỏ câu cũ, giữ câu mới
+  ttsNext();
+}
+async function ttsPlay(item) {
+  const buf = await (typeof item === 'string' ? ttsFetch(item) : item.p);
+  const url = URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
+  const a = new Audio(url);
+  a.volume = ttsVol() / 100;
+  tts.audio = a;
+  const sink = localStorage.getItem('ct.ttsSink') || '';
+  if (sink && a.setSinkId) await a.setSinkId(sink).catch(() => {});
+  const gate = !sink || sink === 'default'; // loa mặc định: tiếng đọc lọt vào âm thanh hệ thống đang nghe
+  try {
+    tts.speaking = gate;
+    await new Promise((res) => {
+      a.onended = a.onerror = a.onpause = res;
+      a.play().catch(res);
+    });
+  } finally {
+    tts.speaking = false;
+    if (gate) tts.gateUntil = Date.now() + 350;
+    tts.audio = null;
+    URL.revokeObjectURL(url);
+  }
+}
+async function ttsNext() {
+  if (tts.busy || !tts.q.length) return;
+  tts.busy = true;
+  try {
+    await ttsPlay(tts.q.shift());
+  } catch (e) {
+    showError(cleanErr(e));
+    tts.on = false;
+    tts.q = [];
+    ttsBtn();
+    ttsApplyDuck();
+  } finally {
+    tts.busy = false;
+    if (tts.on) ttsNext();
+  }
+}
+$('btnTts').onclick = async () => {
+  if (tts.on) {
+    tts.on = false;
+    ttsStop();
+    ttsBtn();
+    ttsApplyDuck();
+    return;
+  }
+  const s = await window.api.getSettings();
+  if (!s.azureKeySet) {
+    showError('Nghe dịch cần key Azure Speech (miễn phí 500.000 ký tự mỗi tháng): bấm link ① đăng ký, ② tạo key, rồi dán key vào ô bên dưới.');
+    await openSettings();
+    $('ttsKeyLbl').scrollIntoView({ block: 'center' });
+    $('setAzure').focus();
+    return;
+  }
+  tts.on = true;
+  // không đọc lại các câu đã có trên màn hình, chỉ đọc từ câu dịch tiếp theo
+  for (const id of turns.keys()) tts.read.add(id);
+  ttsBtn();
+  ttsApplyDuck();
+};
+async function ttsSettingsLoad() {
+  const r = ttsRate();
+  $('ttsRate').value = r;
+  $('ttsRateVal').textContent = (r > 0 ? '+' : '') + r + '%';
+  $('ttsVol').value = ttsVol();
+  $('ttsVolVal').textContent = ttsVol() + '%';
+  $('ttsDuck').value = ttsDuckLvl();
+  $('ttsDuckVal').textContent = ttsDuckLvl() + '%';
+  const sel = $('ttsSink');
+  sel.textContent = '';
+  const def = document.createElement('option');
+  def.value = '';
+  def.textContent = 'Loa / tai nghe mặc định của Windows';
+  sel.appendChild(def);
+  try {
+    for (const d of await navigator.mediaDevices.enumerateDevices()) {
+      if (d.kind !== 'audiooutput' || d.deviceId === 'default' || d.deviceId === 'communications') continue;
+      const o = document.createElement('option');
+      o.value = d.deviceId;
+      o.textContent = d.label || 'Thiết bị phát ' + (sel.length);
+      sel.appendChild(o);
+    }
+  } catch {}
+  sel.value = localStorage.getItem('ct.ttsSink') || '';
+  if (sel.value !== (localStorage.getItem('ct.ttsSink') || '')) sel.value = '';
+}
+$('ttsRate').oninput = (e) => {
+  const r = Number(e.target.value) || 0;
+  localStorage.setItem('ct.ttsRate', String(r));
+  $('ttsRateVal').textContent = (r > 0 ? '+' : '') + r + '%';
+};
+$('ttsDuck').oninput = (e) => {
+  localStorage.setItem('ct.ttsDuck', String(e.target.value));
+  $('ttsDuckVal').textContent = e.target.value + '%';
+  if (tts.on) ttsApplyDuck();
+};
+$('ttsVol').oninput = (e) => {
+  localStorage.setItem('ct.ttsVol2', String(e.target.value));
+  $('ttsVolVal').textContent = e.target.value + '%';
+  if (tts.audio) tts.audio.volume = ttsVol() / 100;
+};
+$('ttsSink').onchange = (e) => localStorage.setItem('ct.ttsSink', e.target.value);
+$('btnTtsTest').onclick = async () => {
+  const b = $('btnTtsTest');
+  b.disabled = true;
+  try {
+    // key vừa dán mà chưa bấm Lưu thì lưu trước để thử được ngay
+    if ($('setAzure').value || $('setAzureRegion').value.trim()) {
+      const s = await window.api.saveSettings({ azureKey: $('setAzure').value, azureRegion: $('setAzureRegion').value.trim().toLowerCase() || 'southeastasia' });
+      $('setAzure').value = '';
+      $('azSet').textContent = s.azureKeySet ? '✓ đã lưu' : '';
+    }
+    await ttsPlay('Xin chào anh. Móng M một cần đào sâu thêm hai trăm milimét về phía đông, anh kiểm tra lại giúp em nhé.');
+  } catch (e) {
+    showError(cleanErr(e));
+  } finally {
+    b.disabled = false;
+  }
+};
+
 // ---------- Sự kiện ----------
 
 window.api.on('status', setStatus);
@@ -587,6 +754,7 @@ window.api.on('transcript:revise', ({ ids, id, text }) => {
       logById.delete(x);
     }
   }
+  if (ids.some((x) => tts.read.has(x))) tts.read.add(id); // đã đọc rồi thì không đọc lại bản sửa
   if (vi) {
     vi.parentElement.querySelector('.en').textContent = text;
     vi.textContent = '';
@@ -611,7 +779,14 @@ window.api.on('translation:delta', ({ id, delta }) => {
   const e = logById.get(id);
   if (e) e.vi += delta;
 });
-window.api.on('translation:done', ({ id }) => turns.get(id)?.classList.remove('pending'));
+window.api.on('translation:done', ({ id }) => {
+  const el = turns.get(id);
+  el?.classList.remove('pending');
+  if (tts.on && el && !tts.read.has(id)) {
+    tts.read.add(id);
+    ttsSay(el.textContent);
+  }
+});
 window.api.on('suggestions', ({ id, list }) => renderSuggestions(list, id));
 
 $('btnStart').onclick = toggle;

@@ -275,6 +275,7 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
+  ducker.stop(); // trả âm lượng các app khác về như cũ
   stopSession();
   if (localStt) localStt.destroy();
   if (viStt) viStt.destroy();
@@ -444,7 +445,43 @@ const KEY_PAGES = {
   anthropic: 'https://console.anthropic.com/settings/keys',
   groq: 'https://console.groq.com/keys',
   gemini: 'https://aistudio.google.com/apikey',
+  azure: 'https://portal.azure.com/#create/Microsoft.CognitiveServicesSpeechServices',
+  azureSignup: 'https://azure.microsoft.com/free/',
 };
+// Nghe dịch: hạ tiếng các app khác (tiếng khách trong cuộc gọi) để tiếng đọc nổi lên; 1 = trả về như cũ
+const ducker = new (require('./duck').Ducker)(path.join(app.getPath('userData'), 'duck-state.txt'));
+// lần trước app bị tắt ngang lúc đang hạ tiếng: trả âm lượng các app khác ngay; không thì nạp sẵn sau 8 s để bấm Nghe dịch là có tác dụng ngay
+app.whenReady().then(() => setTimeout(() => ducker.start(), ducker.needsRestore() ? 0 : 8000));
+ipcMain.handle('tts:duck', (_e, level) => {
+  ducker.set(level);
+  return true;
+});
+// Nghe dịch: đọc bản dịch tiếng Việt bằng Azure Speech, giọng nữ miền Bắc vi-VN-HoaiMyNeural. Trả về MP3 cho giao diện phát.
+const ttsEsc = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]);
+ipcMain.handle('tts:speak', async (_e, { text, rate } = {}) => {
+  const cfg = settings.getFull();
+  if (!cfg.azureKey) throw new Error('Chưa nhập key Azure Speech để nghe dịch (bấm ⚙️ Cài đặt).');
+  const region = String(cfg.azureRegion || 'southeastasia').trim().toLowerCase();
+  if (!/^[a-z0-9]+$/.test(region)) throw new Error('Vùng (region) Azure Speech không hợp lệ, ví dụ: southeastasia.');
+  const r = Math.max(-50, Math.min(100, Math.round(Number(rate) || 0)));
+  const t = String(text || '').slice(0, 3000);
+  const ssml = `<speak version='1.0' xml:lang='vi-VN'><voice name='vi-VN-HoaiMyNeural'><prosody rate='${r >= 0 ? '+' : ''}${r}%'>${ttsEsc(t)}</prosody></voice></speak>`;
+  let res;
+  try {
+    res = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+      method: 'POST',
+      headers: { 'Ocp-Apim-Subscription-Key': cfg.azureKey, 'Content-Type': 'application/ssml+xml', 'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3', 'User-Agent': 'BSTcall' },
+      body: ssml,
+    });
+  } catch {
+    throw new Error('Không kết nối được Azure Speech (kiểm tra mạng hoặc vùng).');
+  }
+  if (!res.ok) {
+    const msg = { 400: 'Azure Speech từ chối câu đọc (400).', 401: 'Key Azure Speech không đúng, hoặc key không thuộc vùng đã chọn.', 403: 'Key Azure Speech không có quyền, hoặc sai vùng.', 429: 'Azure Speech đang quá hạn mức, thử lại sau ít phút.' }[res.status];
+    throw new Error(msg || 'Azure Speech lỗi ' + res.status + '.');
+  }
+  return new Uint8Array(await res.arrayBuffer());
+});
 ipcMain.handle('key:page', (_e, k) => (KEY_PAGES[k] ? shell.openExternal(KEY_PAGES[k]).then(() => true) : false));
 ipcMain.handle('export:mail', (_e, { subject, body }) => {
   const url = 'mailto:?subject=' + encodeURIComponent(String(subject || '')) + '&body=' + encodeURIComponent(String(body || '').slice(0, 1500));

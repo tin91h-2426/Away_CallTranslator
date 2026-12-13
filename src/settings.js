@@ -14,6 +14,8 @@ const DEFAULTS = {
   geminiKey: '',
   geminiModel: 'gemini-flash-latest', // Google Gemini (gói miễn phí) cho gợi ý / biên bản / hỏi tài liệu
   geminiTranslateModel: 'gemini-flash-lite-latest', // Gemini cho dịch nhanh
+  azureKey: '', // Azure Speech: đọc bản dịch bằng giọng vi-VN-HoaiMyNeural (nút 🔈 Nghe dịch)
+  azureRegion: 'southeastasia', // vùng của tài nguyên Speech trên Azure
   model: 'claude-opus-5-5',
   recDir: '', // thư mục lưu bản ghi màn hình (trống = Videos\BSTcall)
   pinned: false, // ghim luôn nổi trên cùng: mặc định tắt, cửa sổ hoạt động như app bình thường
@@ -31,7 +33,7 @@ const DEFAULTS = {
   activeProfile: '',
 };
 
-const SECRET_FIELDS = ['deepgramKey', 'groqKey', 'anthropicKey', 'geminiKey'];
+const SECRET_FIELDS = ['deepgramKey', 'groqKey', 'anthropicKey', 'geminiKey', 'azureKey'];
 
 function file() {
   return path.join(app.getPath('userData'), 'settings.json');

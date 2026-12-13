@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; media-src 'self' blob:; style-src 'self' 'unsafe-inline'" />
   <title>BSTcall Translator</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -50,7 +50,7 @@
   <section class="panel" id="convPanel">
     <div class="panel-title">
       <span>🇻🇳 Khách nói → Bản dịch</span>
-      <span class="tools"><button id="btnExport" class="link" title="Lưu toàn bộ nội dung cuộc họp (tiếng Anh + bản dịch + câu của bạn) ra file" disabled>💾 Lưu cuộc họp</button><button id="btnSummary" class="link" title="Tạo biên bản cuộc họp: tóm tắt, quyết định, việc cần làm, câu hỏi còn treo" disabled>📝 Biên bản</button><button id="btnClear" class="link">Xoá</button></span>
+      <span class="tools"><button id="btnTts" class="link" title="Đọc to bản dịch tiếng Việt ngay khi dịch xong (giọng nữ miền Bắc Hoài My). Bấm lại để tắt.">🔈 Nghe dịch</button><button id="btnExport" class="link" title="Lưu toàn bộ nội dung cuộc họp (tiếng Anh + bản dịch + câu của bạn) ra file" disabled>💾 Lưu cuộc họp</button><button id="btnSummary" class="link" title="Tạo biên bản cuộc họp: tóm tắt, quyết định, việc cần làm, câu hỏi còn treo" disabled>📝 Biên bản</button><button id="btnClear" class="link">Xoá</button></span>
     </div>
     <div id="interim" class="interim"></div>
     <div id="interimVi" class="interim vi"></div>
@@ -201,6 +201,20 @@
         <input type="color" id="viColorPick" title="Chọn màu khác" />
         <span class="vicolor-sample" id="viColorSample">Bản dịch mẫu</span>
       </div>
+      <label id="ttsKeyLbl">🔈 Nghe dịch: đọc bản dịch bằng giọng nữ miền Bắc Hoài My (Microsoft Azure) <small id="azSet"></small> <a href="#" class="keylink" data-key="azureSignup">① Đăng ký tài khoản Azure miễn phí</a> <a href="#" class="keylink" data-key="azure">② Tạo key Speech (chọn gói Free F0)</a></label>
+      <input id="setAzure" type="password" placeholder="Dán key Azure Speech (để trống = giữ key cũ). Gói miễn phí F0: 500.000 ký tự mỗi tháng" />
+      <div class="row ttsrow">
+        <label>Vùng (region) <input id="setAzureRegion" type="text" list="azRegions" placeholder="southeastasia" /></label>
+        <datalist id="azRegions"><option value="southeastasia"></option><option value="eastasia"></option><option value="japaneast"></option><option value="koreacentral"></option><option value="australiaeast"></option><option value="eastus"></option><option value="westeurope"></option></datalist>
+        <label>Tốc độ đọc <input id="ttsRate" type="range" min="-20" max="60" step="5" /> <span id="ttsRateVal"></span></label>
+        <label>Âm lượng giọng đọc <input id="ttsVol" type="range" min="10" max="100" step="5" /> <span id="ttsVolVal"></span></label>
+        <label>Tiếng khách khi nghe dịch <input id="ttsDuck" type="range" min="10" max="100" step="5" /> <span id="ttsDuckVal"></span></label>
+      </div>
+      <div class="row ttsrow">
+        <label>Phát ra <select id="ttsSink"></select></label>
+        <button type="button" id="btnTtsTest" class="link">▶ Nghe thử</button>
+      </div>
+      <small class="kstatus">Bật bằng nút 🔈 Nghe dịch trên khung bản dịch. Mặc định đọc nhanh +25%. Lúc bật, tiếng các app khác (tiếng khách trong Teams…) tự nhỏ lại còn 35% để nghe rõ tiếng đọc; tắt Nghe dịch hoặc thoát app thì tự trả về như cũ. Phát ra loa / tai nghe mặc định thì lúc đang đọc app tạm không nghe tiếng khách (để khỏi tự nghe lại tiếng đọc); chọn một loa / tai nghe khác loa của cuộc gọi thì không phải tạm dừng. Key lấy ở portal.azure.com: tạo tài nguyên Speech, chọn gói Free F0, vào Keys and Endpoint chép Key 1 và Location/Region.</small>
       <label>Thuật ngữ riêng (mỗi dòng một từ, hoặc "từ = nghĩa tiếng Việt"; giúp nhận giọng và dịch đúng tên, thuật ngữ)</label>
       <textarea id="setGlossary" rows="4" placeholder="VD:&#10;RFI = yêu cầu làm rõ&#10;setout = bản vẽ định vị&#10;Colorbond&#10;Moorgate"></textarea>
       <label>Giới thiệu công việc của bạn (giúp gợi ý trả lời sát hơn)</label>

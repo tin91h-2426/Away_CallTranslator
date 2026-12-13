@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('api', {
   openPhrases: () => ipcRenderer.invoke('phrases:open'),
   openRecorder: () => ipcRenderer.invoke('rec:open'),
   openKeyPage: (k) => ipcRenderer.invoke('key:page', k),
+  ttsSpeak: (text, rate) => ipcRenderer.invoke('tts:speak', { text, rate }),
+  ttsDuck: (level) => ipcRenderer.invoke('tts:duck', level),
   licCheck: (o) => ipcRenderer.invoke('lic:check', o),
   licRequest: (n) => ipcRenderer.invoke('lic:request', n),
   replay: () => ipcRenderer.invoke('audio:replay'),
